@@ -4,6 +4,7 @@
 // (checked on Node 20). Things no phone can run (real ports, DNS, TLS, deploys) are taught
 // in cards and marked "on a real computer".
 // Domains use the reserved .example name, and IPs come from the 203.0.113.x documentation range.
+import { READ2_9 } from './multiread.js'
 
 const KEY = 'yb-test-key-123'
 const withKey = { 'x-api-key': KEY }
@@ -760,6 +761,7 @@ app.listen(PORT, () => console.log('Listening on ' + PORT))` },
       { concept: "status-codes", kind: "mc", q: "A teammate deletes line 48. What goes wrong for shoppers and the shop?", options: ["Every order is refused as an invalid quantity", "Stock no longer goes down after each order is placed", "Orders can exceed stock, which goes below zero", "The server crashes on the very first order"], answer: 2, why: "Line 48 is the only check that compares the order with the stock. Without it, line 50 subtracts more than is there, and the shop promises items it doesn't have." },
     ],
   },
+  READ2_9,
 
   // ───────────────────────────── Drills, build, checks ─────────────────────────────
   {

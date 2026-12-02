@@ -3,6 +3,7 @@
 // in ONE page, so a `click` in an earlier check is still in effect for later checks).
 // Style checks read getComputedStyle(...).getPropertyValue(prop): use dashed property
 // names and computed values (rgb(...) colours, px lengths).
+import { READ2_8 } from './multiread.js'
 
 const PAGE_HEAD = (title, extra = '') => `<!doctype html>
 <html lang="en">
@@ -592,6 +593,7 @@ export const camp8 = [
       { concept: "css-selector", kind: "mc", q: "A teammate deletes the `.hidden` rule on line 9. What goes wrong for visitors?", options: ["The page shows an error message and stays blank","The search box stops accepting any letters typed","Nothing ever hides, and No matches shows at once","The matching items hide instead of the others"], answer: 2, why: "The script only adds and removes the class name `hidden`. The hiding itself is that CSS rule, so without it the class does nothing." },
     ],
   },
+  READ2_8,
 
   // ───────────────────────────── Drills, build, checks ─────────────────────────────
   {

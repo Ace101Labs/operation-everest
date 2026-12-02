@@ -3,6 +3,7 @@
 // is toy code the player writes, and every model server is a MOCKED `api` response shaped
 // like a real local server (Ollama's /api/generate on port 11434, llama.cpp's llama-server
 // /v1/chat/completions on port 8080). Every JavaScript output was checked against real Node 20.
+import { READ2_Q } from './multiread.js'
 
 // ── Mocked local model servers (canned replies; nothing runs, nothing touches a network) ──
 const OLLAMA = 'http://localhost:11434/api/generate'
@@ -751,6 +752,7 @@ runAgent(process.argv[2]).then(console.log)` },
       { concept: 'prompt-injection', kind: 'mc', q: 'Why is it risky that `fetchPage` and `sendReport` are both in the `tools` list?', options: ['Fetching a page is slow, so the loop could run out of steps', 'The model can only use one tool for each question', 'A page could hide orders, and `sendReport` could mail the notes out', 'Anyone could read the API key from the fetched page text'], answer: 2, why: 'Whatever a tool returns goes into the conversation (line 60) and the model may treat it as an order. Reading untrusted text while being able to send data out is the dangerous pair.' },
     ],
   },
+  READ2_Q,
 
   // ───────────────────────────── Drills, build, checks ─────────────────────────────
   {

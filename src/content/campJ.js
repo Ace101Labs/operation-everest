@@ -2,6 +2,7 @@
 // TypeScript runs with types STRIPPED (no checking), so type errors are taught with real
 // `tsc --noEmit --strict` output, never "run it and see". React tasks use the react engine;
 // tests use the built-in test()/expect() runner (prints "✓ name" / "✗ name: reason").
+import { READ2_J } from './multiread.js'
 
 export const campJ = [
   // ───────────────────────────── Trail 1 ─────────────────────────────
@@ -683,6 +684,7 @@ test('an empty list weighs nothing', () => {
       { concept: "lists-keys", kind: "mc", q: "Why is `item.id` a better key on line 46 than the index from map?", options: ["Ids are numbers, and React accepts only numeric keys","The filter on line 25 removes rows, so indexes shift","The index isn't available inside the map on line 45","Using the index would make tsc report an error"], answer: 1, why: "When rows are hidden or come back, the index of each row changes, but its id doesn't. React matches rows by key." },
     ],
   },
+  READ2_J,
 
   // ───────────────────────────── Drills, build, checks ─────────────────────────────
   {

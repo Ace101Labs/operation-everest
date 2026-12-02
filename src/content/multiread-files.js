@@ -1,4 +1,4 @@
-// Multi-file reading stages: the project files for 10-read2, K-read2 and A-read2. All names and keys are invented.
+// Multi-file reading stages: the project files for 8-read2, 9-read2, 10-read2, J-read2, Q-read2, K-read2 and A-read2. All names and keys are invented.
 
 export const F10 = [
   { name: 'db.js', code: `// db.js: the only file that talks to the database.
@@ -338,4 +338,338 @@ test('a plant can only be claimed once', () => {
   expect(claimPlant(id, 'Sol')).toBe(true)
   expect(claimPlant(id, 'Mira')).toBe(false)
 })` },
+]
+
+export const F8 = [
+  { name: 'index.html', lang: 'html', code: `<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <title>Kettle Hill Bakery</title>
+  <link rel="stylesheet" href="styles.css">
+</head>
+<body>
+  <h1>Kettle Hill Bakery</h1>
+  <img src="logo.png">
+
+  <div class="filters">
+    <button class="filter" data-kind="all">All</button>
+    <button class="filter" data-kind="bread">Bread</button>
+    <button class="filter" data-kind="sweet">Sweet</button>
+  </div>
+
+  <ul id="menu">
+    <li class="item" data-kind="bread">Sourdough loaf</li>
+    <li class="item" data-kind="bread">Rye</li>
+    <li class="item" data-kind="sweet">Cinnamon roll</li>
+    <li class="item" data-kind="sweet">Lemon bar</li>
+  </ul>
+
+  <p id="count"></p>
+  <script src="menu.js"></script>
+</body>
+</html>` },
+  { name: 'styles.css', lang: 'css', code: `/* styles.css: how the menu page looks. */
+body {
+  font-family: Georgia, serif;
+  margin: 1rem;
+  color: #222;
+}
+h1 { color: #7a3b12; }
+
+.filters { display: flex; gap: 0.5rem; }
+button {
+  padding: 0.5rem 1rem;
+  border: 1px solid #7a3b12;
+  background: white;
+}
+button:focus { outline: none; }
+.filter.active { background: #7a3b12; color: white; }
+
+.item { color: black; padding: 0.25rem 0; }
+li.item { color: #444; }
+.item.sold-out { text-decoration: line-through; }
+.hidden { display: none; }
+
+#count { color: #888; font-size: 0.8rem; }
+
+@media (max-width: 480px) {
+  .filters { flex-direction: column; }
+}` },
+  { name: 'menu.js', lang: 'js', code: `// menu.js: makes the filter buttons work.
+const buttons = document.querySelectorAll('.filter')
+const items = document.querySelectorAll('.item')
+const count = document.querySelector('#count')
+
+function show(kind) {
+  let shown = 0
+  items.forEach(item => {
+    const match = kind === 'all' || item.dataset.kind === kind
+    item.classList.toggle('hidden', !match)
+    if (match) shown++
+  })
+  count.textContent = shown + ' items'
+  buttons.forEach(b => b.classList.toggle('active', b.dataset.kind === kind))
+}
+
+buttons.forEach(b => {
+  b.addEventListener('click', () => show(b.dataset.kind))
+})
+
+show('all')` },
+]
+
+export const F9 = [
+  { name: 'server.js', lang: 'js', code: `// server.js: starts the app and mounts the routes.
+const express = require('express')
+const seedRoutes = require('./routes/seeds')
+const requestRoutes = require('./routes/requests')
+
+const app = express()
+app.use(express.json())
+
+// Log every request that arrives.
+app.use((req, res, next) => {
+  console.log(req.method, req.url)
+  next()
+})
+
+app.use('/seeds', seedRoutes)
+app.use('/requests', requestRoutes)
+
+// Anything no route answered.
+app.use((req, res) => res.status(404).json({ error: 'Not found' }))
+
+app.listen(process.env.PORT || 3000)` },
+  { name: 'routes/seeds.js', lang: 'js', code: `// routes/seeds.js: lists the seeds and shows one.
+const express = require('express')
+const { allSeeds, findSeed } = require('../store')
+const router = express.Router()
+
+// GET /seeds or GET /seeds?instock=yes
+router.get('/', (req, res) => {
+  const onlyInStock = req.query.instock === 'yes'
+  res.json(allSeeds(onlyInStock))
+})
+
+// GET /seeds/2
+router.get('/:id', (req, res) => {
+  const seed = findSeed(req.params.id)
+  if (!seed) return res.status(404).json({ error: 'No such seed' })
+  res.json(seed)
+})
+
+module.exports = router` },
+  { name: 'routes/requests.js', lang: 'js', code: `// routes/requests.js: people ask for seeds.
+// POST /requests  body: { seedId, person, amount }
+const express = require('express')
+const { findSeed, addRequest, allRequests } = require('../store')
+const router = express.Router()
+
+router.post('/', (req, res) => {
+  const { seedId, person, amount } = req.body
+  if (!seedId || !person) return res.status(400).json({ error: 'seedId and person are required' })
+  const seed = findSeed(seedId)
+  if (!seed) return res.status(404).json({ error: 'No such seed' })
+  const request = addRequest(seed, person, amount || 1)
+  res.status(201).json(request)
+})
+
+router.get('/', (req, res) => res.json(allRequests()))
+
+module.exports = router` },
+  { name: 'store.js', lang: 'js', code: `// store.js: the seed library's data, kept in memory.
+// Nothing is saved to disk.
+const seeds = [
+  { id: 1, name: 'Basil', stock: 12 },
+  { id: 2, name: 'Sunflower', stock: 3 },
+  { id: 3, name: 'Tomato', stock: 0 },
+]
+const requests = []
+let nextId = 1
+
+function allSeeds(onlyInStock) {
+  return onlyInStock ? seeds.filter(s => s.stock > 0) : seeds
+}
+
+function findSeed(id) {
+  return seeds.find(s => s.id === id)
+}
+
+function addRequest(seed, person, amount) {
+  seed.stock -= amount
+  const request = { id: nextId++, seedId: seed.id, person, amount }
+  requests.push(request)
+  return request
+}
+
+function allRequests() {
+  return requests
+}
+
+module.exports = { allSeeds, findSeed, addRequest, allRequests }` },
+]
+
+export const FJ = [
+  { name: 'types.ts', lang: 'ts', code: `// types.ts: the shapes of the data in this app.
+
+// The three people who share the flat.
+export type Person = 'Mira' | 'Teo' | 'Ines'
+
+export interface Chore {
+  id: number
+  title: string
+  owner: Person
+  done: boolean
+}
+
+// What a single row needs from its parent.
+export interface ChoreRowProps {
+  chore: Chore
+  onToggle: (id: number) => void
+}
+
+// What the summary line needs.
+export interface SummaryProps {
+  chores: Chore[]
+  who: Person | 'everyone'
+}` },
+  { name: 'App.tsx', lang: 'tsx', code: `// App.tsx: owns the list of chores and who we are looking at.
+import { useState } from 'react'
+import { Chore, Person } from './types'
+import ChoreRow from './ChoreRow'
+import Summary from './Summary'
+
+const START: Chore[] = [
+  { id: 1, title: 'Dishes', owner: 'Mira', done: false },
+  { id: 2, title: 'Trash', owner: 'Teo', done: true },
+  { id: 3, title: 'Laundry', owner: 'Mira', done: false },
+]
+
+export default function App() {
+  const [chores, setChores] = useState<Chore[]>(START)
+  const [who, setWho] = useState<Person | 'everyone'>('everyone')
+
+  function toggle(id: number) {
+    setChores(chores.map(c => (c.id === id ? { ...c, done: !c.done } : c)))
+  }
+
+  const shown = who === 'everyone' ? chores : chores.filter(c => c.owner === who)
+
+  return (
+    <main>
+      <select value={who} onChange={e => setWho(e.target.value as Person | 'everyone')}>
+        <option value="everyone">Everyone</option>
+        <option value="Mira">Mira</option>
+        <option value="Teo">Teo</option>
+      </select>
+      <ul>
+        {shown.map(c => <ChoreRow chore={c} onToggle={toggle} />)}
+      </ul>
+      <Summary chores={shown} who={who} />
+    </main>
+  )
+}` },
+  { name: 'ChoreRow.tsx', lang: 'tsx', code: `// ChoreRow.tsx: one line of the list. It keeps no state of its own.
+import { ChoreRowProps } from './types'
+
+export default function ChoreRow({ chore, onToggle }: ChoreRowProps) {
+  return (
+    <li>
+      <label>
+        <input
+          type="checkbox"
+          checked={chore.done}
+          onChange={() => onToggle(chore.id)}
+        />
+        {chore.title} ({chore.owner})
+      </label>
+    </li>
+  )
+}` },
+  { name: 'Summary.tsx', lang: 'tsx', code: `// Summary.tsx: one sentence under the list.
+import { SummaryProps } from './types'
+
+export default function Summary({ chores, who }: SummaryProps) {
+  const left = chores.filter(c => !c.done).length
+  const name = who === 'everyone' ? 'Everyone' : who
+  return <p>{name} still has {left} left</p>
+}` },
+]
+
+export const FQ = [
+  { name: 'prompt.js', lang: 'js', code: `// prompt.js: builds the messages we send to the model.
+const RULES = [
+  'You are Pip, the helper for Fernwood Garden Centre.',
+  'Only answer questions about plants and garden care.',
+  'Never give out discount codes.',
+].join(' ')
+
+function buildMessages(history, question, notes) {
+  // Keep only the most recent messages so the prompt stays short.
+  const recent = history.slice(-6)
+  return [
+    { role: 'system', content: RULES + '\\n\\nStore notes:\\n' + notes },
+    ...recent,
+    { role: 'user', content: question },
+  ]
+}
+
+module.exports = { buildMessages }` },
+  { name: 'client.js', lang: 'js', code: `// client.js: talks to the model provider (a made-up one for this exercise).
+// The key comes from the environment, never from the code.
+const API_KEY = process.env.PIP_API_KEY
+
+async function ask(messages) {
+  if (!API_KEY) throw new Error('PIP_API_KEY is not set')
+  const res = await fetch('https://api.model-host.example/v1/chat', {
+    method: 'POST',
+    headers: {
+      'Authorization': 'Bearer ' + API_KEY,
+      'Content-Type': 'application/json',
+    },
+    body: JSON.stringify({
+      model: 'pip-small',
+      messages,
+      max_tokens: 300,
+      temperature: 0.2,
+    }),
+  })
+  const data = await res.json()
+  return data.reply
+}
+
+module.exports = { ask }` },
+  { name: 'server.js', lang: 'js', code: `// server.js: the web API behind the chat widget.
+const express = require('express')
+const { buildMessages } = require('./prompt')
+const { ask } = require('./client')
+
+const app = express()
+app.use(express.json())
+
+const reviews = []     // customer reviews; Pip reads them as store notes
+const histories = {}   // chat history for each visitor id
+
+// POST /review  body: { text }
+app.post('/review', (req, res) => {
+  reviews.push(req.body.text)
+  res.status(201).end()
+})
+
+// POST /chat  body: { visitor, question }
+app.post('/chat', async (req, res) => {
+  const { visitor, question } = req.body
+  const history = histories[visitor] || []
+  const messages = buildMessages(history, question, reviews.join('\\n'))
+  const reply = await ask(messages)
+  histories[visitor] = [
+    ...history,
+    { role: 'user', content: question },
+    { role: 'assistant', content: reply },
+  ]
+  res.json({ reply })
+})
+
+app.listen(process.env.PORT || 3000)` },
 ]
