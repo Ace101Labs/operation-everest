@@ -6,7 +6,7 @@ import { Snow } from './Snow.jsx'
 import { ClimbScene } from './Climb.jsx'
 import { RECALL } from './content/recall.js'
 import { useArrival } from './encounters.js'
-import { StreakSave } from './Quick.jsx'
+import { StreakSave } from './StreakSave.jsx'
 
 // Time left until the daily run resets at local midnight, e.g. "5h 12m".
 const untilMidnight = () => {

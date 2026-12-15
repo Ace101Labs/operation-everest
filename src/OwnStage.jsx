@@ -1,4 +1,5 @@
-import { useEffect, useMemo, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
+import { flushSync } from 'react-dom'
 import { SherpaSays } from './Sherpa.jsx'
 import { Md } from './md.jsx'
 import { Editor } from './Engines.jsx'
@@ -51,11 +52,23 @@ export function OwnStage({ p, onPass, goStage, saveDraft }) {
   const kit = useMemo(() => (ready ? buildKit(plan) : null), [ready, plan?.recordName, plan?.recordFields, plan?.name])
   const [files, setFiles] = useState(() => savedFiles(p))
   const [edited, setEdited] = useState(false)
+  // Typing saves after a short pause. Leaving inside that pause (back button, closing the page,
+  // switching apps) saves at once, so the last thing typed is never lost.
+  const unsaved = useRef(null)
+  const flush = useRef(null)
+  flush.current = () => { const f = unsaved.current; if (!f) return; unsaved.current = null; saveDraft?.(DRAFT, JSON.stringify({ files: f }), 'files') }
   useEffect(() => {
     if (!edited || !files) return
-    const t = setTimeout(() => saveDraft?.(DRAFT, JSON.stringify({ files }), 'files'), 800)
+    unsaved.current = files
+    const t = setTimeout(() => flush.current(), 800)
     return () => clearTimeout(t)
   }, [files, edited])
+  useEffect(() => {
+    // flushSync: a closing page gets no later turn for React to write the save in.
+    const bye = e => { if (e.type === 'pagehide' || document.hidden) flushSync(() => flush.current()) }
+    addEventListener('pagehide', bye); document.addEventListener('visibilitychange', bye)
+    return () => { removeEventListener('pagehide', bye); document.removeEventListener('visibilitychange', bye); flush.current() }
+  }, [])
   const [tab, setTab] = useState(0)
   const [res, setRes] = useState(null)
   const [passed, setPassed] = useState(null)

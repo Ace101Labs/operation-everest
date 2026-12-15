@@ -25,7 +25,7 @@ export function FieldGuide({ p, back }) {
   return (
     <div className="screen">
       <header className="bar-top">
-        <button className="icon" onClick={back}>‹</button>
+        <button className="icon" aria-label="Back" onClick={back}>‹</button>
         <div><small>📖 Field Guide · {have.size} of {total} unlocked</small><strong>Concepts you've unlocked</strong></div>
       </header>
       <input className="typed" aria-label="Search the Field Guide" placeholder="Search the Field Guide (try: cd, string, path)" value={q} onChange={e => setQ(e.target.value)} autoCapitalize="off" autoCorrect="off" />

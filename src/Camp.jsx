@@ -16,7 +16,7 @@ export function Camp({ p, camp, back, openStage }) {
       {!p.settings.reduceMotion && <Snow count={30} front={6} />}
       <Range still={p.settings.reduceMotion} />
       <header className="bar-top">
-        <button className="icon" onClick={back}>‹</button>
+        <button className="icon" aria-label="Back" onClick={back}>‹</button>
         <div><small>{camp.trek ? 'The approach · Lukla 2,860 m → Base Camp 5,364 m' : `Camp ${camp.n} of 13 · ${camp.name}`}</small><strong>{camp.topic}</strong></div>
       </header>
       <div className="stages route">

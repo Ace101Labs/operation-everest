@@ -16,7 +16,7 @@ export function Pack({ p, back, setSetting, start }) {
   return (
     <div className="screen">
       <header className="bar-top">
-        <button className="icon" onClick={back}>‹</button>
+        <button className="icon" aria-label="Back" onClick={back}>‹</button>
         <div><small>Your pack · {ach.filter(a => a.got).length} of {ach.length} badges · {patches.filter(x => x.got).length} patches</small><strong>Rewards</strong></div>
       </header>
       <div className="tabs">{TABS.map(([k, l]) => <button key={k} className={tab === k ? 'on' : ''} onClick={() => setTab(k)}><span>{l.split(' ')[0]}</span>{l.split(' ')[1]}</button>)}</div>

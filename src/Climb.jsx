@@ -64,14 +64,14 @@ export function ClimbScene({ t, statuses, avatar, still, paused, gear = 0, canPi
       const k = Math.min(1, (now - start) / 3800)
       setFlight(Math.max(0.0001, 0.5 - Math.cos(Math.PI * k) / 2)) // gentle start and a gentle stop
       if (k < 1) id = requestAnimationFrame(step)
-      else setTimeout(() => { localStorage.setItem(FLOWN, '1'); setFlight(null); setLanded(true) }, 450)
+      else setTimeout(() => { try { localStorage.setItem(FLOWN, '1') } catch {}; setFlight(null); setLanded(true) }, 450)
     }
     const wait = setTimeout(() => { id = requestAnimationFrame(step) }, 500)
     return () => { clearTimeout(wait); cancelAnimationFrame(id) }
   }, [paused, flight === null])
   useEffect(() => {
     if (paused) return // wait until the landing screen is gone, so the climb is seen
-    localStorage.setItem(SEEN, String(t))
+    try { localStorage.setItem(SEEN, String(t)) } catch {}
     const from = shown
     if (Math.abs(from - t) < 0.001) { setShown(t); return } // rounding, not a move
     if (still) { setShown(t); return }

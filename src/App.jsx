@@ -1,4 +1,4 @@
-import { Suspense, lazy, useEffect, useRef, useState } from 'react'
+import { Suspense, lazy, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { CAMPS } from './content/camps.js'
 import { useProgress, APP_NAME, upNext } from './progress.js'
 import { Mountain } from './Mountain.jsx'
@@ -7,6 +7,7 @@ import { Settings } from './Settings.jsx'
 import { useOffline } from './offline.js'
 import { useDeviceMode } from './device.js'
 import { Welcome } from './Welcome.jsx'
+import { Crash } from './Crash.jsx'
 import { Landing, Whiteout, AWAY_MS } from './Landing.jsx'
 import { setIdle } from './update.js'
 import { ACHIEVEMENTS, GEAR, patchesFor } from './rewards.js'
@@ -16,12 +17,18 @@ import { cleanCode, getLink, linkWith, syncNow } from './sync.js'
 // The heavy screens (lessons and code engines, Field Guide, review, Summit Pack) load
 // on first open, so the map shows fast. If a deploy replaced the files an open tab
 // still points at, reload once to pick up the new version.
-const later = (load, name) => lazy(() => load().then(m => { sessionStorage.removeItem('everest.reloaded'); return { default: m[name] } }).catch(err => {
-  if (sessionStorage.getItem('everest.reloaded')) throw err
-  sessionStorage.setItem('everest.reloaded', '1')
-  location.reload()
-  return new Promise(() => {})
-}))
+// A failed download is not remembered: the next time the screen opens it tries again
+// (React keeps a failed lazy() failed for good, so a fresh one is made after each failure).
+const later = (load, name) => {
+  const make = () => lazy(() => load().then(m => { sessionStorage.removeItem('everest.reloaded'); return { default: m[name] } }).catch(err => {
+    if (sessionStorage.getItem('everest.reloaded')) { Screen = make(); throw err }
+    try { sessionStorage.setItem('everest.reloaded', '1') } catch { Screen = make(); throw err }
+    location.reload()
+    return new Promise(() => {})
+  }))
+  let Screen = make()
+  return props => <Screen {...props} />
+}
 const Stage = later(() => import('./Stage.jsx'), 'Stage')
 const FieldGuide = later(() => import('./FieldGuide.jsx'), 'FieldGuide')
 const Acclimatize = later(() => import('./Acclimatize.jsx'), 'Acclimatize')
@@ -52,9 +59,10 @@ export default function App() {
       const before = latest.current
       const merged = await syncNow(before, { write })
       if (write) lastWrite.current = Date.now()
+      if (!getLink()) return setSyncState('off') // unlinked while this sync was on its way: keep the cloud copy out
       if (JSON.stringify(merged) !== JSON.stringify(latest.current) && latest.current === before) replace(merged)
       setSyncState('synced')
-    } catch { setSyncState('error') }
+    } catch { setSyncState(getLink() ? 'error' : 'off') }
   }
   // A link opened from the QR code / shared link: #link=CODE (the part after # never reaches any server).
   useEffect(() => {
@@ -63,7 +71,7 @@ export default function App() {
       if (!m) return
       history.replaceState(null, '', location.pathname)
       const code = cleanCode(m[1])
-      if (code && confirm(`Link this device to sync code ${code.slice(0, 5)}…?\n\nOnly do this with a code from YOUR OWN device. Anyone who has this code can read and change your progress, your notes and your saved code.`)) linkWith(code).then(() => { setSyncState('linked'); setToasts(t => [...t, '🔗 Devices linked. Your progress now stays in step.']); runSync(true) })
+      if (code && confirm(`Link this device to sync code ${code.slice(0, 5)}…?\n\nOnly do this with a code from YOUR OWN device. Anyone who has this code can read and change your progress, your notes and your saved code.`)) linkWith(code).then(() => { setSyncState('linked'); setToasts(t => [...t, '🔗 Devices linked. Your progress now stays in step.']); runSync(true) }, () => setToasts(t => [...t, '⚠️ This device couldn\'t save the link (storage full or private browsing). Nothing was linked.']))
     }
     check(); addEventListener('hashchange', check); return () => removeEventListener('hashchange', check)
   }, [])
@@ -133,6 +141,9 @@ export default function App() {
     document.title = APP_NAME
   }, [p.settings.accent, p.settings.reduceMotion, theme, term])
   const [view, setView] = useState({ name: 'map' })
+  // Every screen opens at the top: the page itself scrolls, so it would keep the last screen's position.
+  // (Runs before the camp screen moves to your next pitch.)
+  useLayoutEffect(() => { window.scrollTo(0, 0) }, [view.name, view.camp, view.stage?.id])
   // The update switch only reloads on the map; anywhere with work in it (lesson, quiz, run) it waits.
   useEffect(() => { setIdle(view.name === 'map' && !!p.settings.platform) }, [view.name, p.settings.platform])
   // "Next" from a result screen: open the next pitch from the saved progress (or the map if none).
@@ -161,5 +172,5 @@ export default function App() {
   else screen = <Mountain p={p} net={net} paused={intro} saveStreak={saveStreak} openSettings={() => setView({ name: 'settings' })}
     openGuide={() => setView({ name: 'guide' })} openReview={() => setView({ name: 'review' })} openPack={tab => setView({ name: 'pack', tab: typeof tab === 'string' ? tab : undefined })} openDaily={() => setView({ name: 'daily' })} openChase={() => setView({ name: 'chase' })}
     openCamp={i => setView({ name: 'camp', camp: i })} openStage={(i, stage) => setView({ name: 'stage', camp: i, stage, from: 'map' })} />
-  return <><Suspense fallback={<div className="loading">Loading…</div>}>{screen}</Suspense>{wipe > 0 && <Whiteout key={wipe} onDone={() => setWipe(0)} />}{intro && <Landing calm={p.settings.reduceMotion} onDone={() => setIntro(false)} />}{!intro && <UpdateCard />}<div className="toasts">{!hold && toasts.slice(0, 1).map((t, i) => <div key={t + i} className="toast">{t}</div>)}</div></>
+  return <><Crash home={() => setView({ name: 'map' })}><Suspense fallback={<div className="loading">Loading…</div>}>{screen}</Suspense></Crash>{wipe > 0 && <Whiteout key={wipe} onDone={() => setWipe(0)} />}{intro && <Landing calm={p.settings.reduceMotion} onDone={() => setIntro(false)} />}{!intro && <UpdateCard />}<div className="toasts">{!hold && toasts.slice(0, 1).map((t, i) => <div key={t + i} className="toast">{t}</div>)}</div></>
 }

@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useLayoutEffect, useState } from 'react'
 import { PLATFORMS } from './platforms.js'
 import { GEAR } from './rewards.js'
 import { APP_NAME } from './progress.js'
@@ -13,6 +13,8 @@ export function Welcome({ setSetting }) {
   const [platform, setPlatform] = useState(null)
   const [hours, setHours] = useState(7)
   const [avatar, setAvatar] = useState('🧗')
+  // Each step opens at the top, not where the last one was scrolled to.
+  useLayoutEffect(() => { window.scrollTo(0, 0) }, [step])
   // Installed while on the install step: move straight on to how the climb works.
   useEffect(() => onInstallChange(() => { if (isInstalled() || wasJustInstalled()) setStep(s => (s === 1 ? 2 : s)) }), [])
   const finish = () => { setSetting('avatar', avatar); setSetting('playerName', name.trim()); setSetting('weeklyHours', hours); setSetting('platform', platform) }

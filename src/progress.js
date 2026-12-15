@@ -26,7 +26,8 @@ export const DEFAULT_SETTINGS = {
   terminalTheme: 'classic',
 }
 const today = () => new Date().toLocaleDateString('en-CA') // YYYY-MM-DD, local time
-const addDays = n => new Date(Date.now() + n * 864e5).toLocaleDateString('en-CA')
+// Steps by calendar day, not by 24 hours: on the two clock-change nights a day is 23 or 25 hours long.
+export const addDays = (n, from = new Date()) => { const d = new Date(from); d.setDate(d.getDate() + n); return d.toLocaleDateString('en-CA') }
 
 // The 🔥 streak: one day for each day the daily run is played, in a row. Every 7 days earns a
 // streak saver (max 3). Miss ONE day and the streak is at risk: until the end of the next day
@@ -62,6 +63,27 @@ export const dailyPool = p => {
 export const dailyStreak = p => (p.daily && (p.daily.last === today() || p.daily.last === addDays(-1)) ? p.daily.count || 0 : 0)
 export const dueReviews = p => Object.entries(p.missed || {}).filter(([qid, v]) => v.due <= today() && QUESTIONS[qid]).map(([qid]) => qid)
 
+// One answered question, in the review queue. `at` is when it last moved and `mastered` is when
+// it left the queue, so an older copy of the save (see mergeProgress) can't bring it back.
+export function answerReview(s, qid, correct, review = false) {
+  s.missed ??= {}
+  const at = new Date().toISOString()
+  if (!correct) { s.missed[qid] = { box: 0, due: addDays(1), at }; delete s.mastered?.[qid] }
+  else if (review && s.missed[qid]) {
+    const box = s.missed[qid].box + 1
+    if (box > 2) { delete s.missed[qid]; s.mastered = { ...s.mastered, [qid]: at } } else s.missed[qid] = { box, due: addDays([1, 3, 7][box]), at }
+  }
+  return s
+}
+// One streak saver, spent on the one missed day.
+export function spendSaver(s) {
+  if (!streakAtRisk(s) || (s.oxygen || 0) < 1) return s
+  s.oxygen -= 1
+  s.saversUsed = (s.saversUsed || 0) + 1
+  s.streak = { ...s.streak, last: addDays(-1) }
+  return s
+}
+
 // Field Guide: concepts unlock when the stage that teaches them is cleared.
 export function unlockedConcepts(p) {
   const out = []
@@ -74,7 +96,8 @@ const fresh = () => ({
   xp: 0,
   streak: { count: 0, last: null },
   sessions: [],          // { date, mins } — feeds the pace estimate
-  missed: {},            // Acclimatization: qid -> { box: 0..2, due: 'YYYY-MM-DD' }
+  missed: {},            // Acclimatization: qid -> { box: 0..2, due: 'YYYY-MM-DD', at: ISO }
+  mastered: {},          // qid -> ISO time it was mastered in review
   journal: {},
   events: {},            // reward counters (errors seen, perfect quizzes, ...)
   oxygen: 0,             // streak savers: earned every 7-day streak, max 3
@@ -91,6 +114,7 @@ function migrate(saved) {
   for (const [from, to] of Object.entries(RENAMES)) {
     if (saved.stages?.[from] && !saved.stages[to]) saved.stages[to] = saved.stages[from]
     for (const q of Object.keys(saved.missed || {})) if (q.startsWith(from + '#')) saved.missed[to + q.slice(from.length)] ??= saved.missed[q]
+    for (const q of Object.keys(saved.mastered || {})) if (q.startsWith(from + '#')) saved.mastered[to + q.slice(from.length)] ??= saved.mastered[q]
   }
   return saved
 }
@@ -110,7 +134,13 @@ function load() {
 
 export function useProgress() {
   const [p, setP] = useState(load)
-  useEffect(() => { localStorage.setItem(KEY, JSON.stringify(p)) }, [p])
+  // A full or blocked storage must not take the whole game down: keep playing, try again on the next save.
+  useEffect(() => { try { localStorage.setItem(KEY, JSON.stringify(p)) } catch {} }, [p])
+  // Another tab of the game saved: take its copy, so this tab can't write an older one over it.
+  useEffect(() => {
+    const on = e => { if (e.key === KEY && e.newValue) setP(load()) }
+    addEventListener('storage', on); return () => removeEventListener('storage', on)
+  }, [])
   // Ask the browser to keep this site's storage (stops Safari clearing it after a week away).
   useEffect(() => { navigator.storage?.persist?.().catch(() => {}) }, [])
 
@@ -137,15 +167,7 @@ export function useProgress() {
 
   // Spaced repetition. Wrong anywhere -> back tomorrow. Right in a review -> next box
   // (1, 3, then 7 days); clear box 2 and it's mastered.
-  const recordAnswer = useCallback((qid, correct, review = false) => update(s => {
-    s.missed ??= {}
-    if (!correct) s.missed[qid] = { box: 0, due: addDays(1) }
-    else if (review && s.missed[qid]) {
-      const box = s.missed[qid].box + 1
-      if (box > 2) delete s.missed[qid]; else s.missed[qid] = { box, due: addDays([1, 3, 7][box]) }
-    }
-    return s
-  }), [update])
+  const recordAnswer = useCallback((qid, correct, review = false) => update(s => answerReview(s, qid, correct, review)), [update])
   // The capstone plan (Camp A): one document, saved as the player types.
   const savePlan = useCallback(plan => update(s => { s.plan = { ...plan, at: new Date().toISOString() }; return s }), [update])
   // The live address the game visited and found working (the address only, never what the site said).
@@ -172,12 +194,7 @@ export function useProgress() {
   }), [update])
   // Spend a streak saver on the one missed day, so today's daily run carries the streak on.
   const celebrateMilestone = useCallback(() => update(s => { s.milestone = { n: s.streak.count, day: s.streak.last }; return s }), [update])
-  const saveStreak = useCallback(() => update(s => {
-    if (!streakAtRisk(s) || (s.oxygen || 0) < 1) return s
-    s.oxygen -= 1
-    s.streak = { ...s.streak, last: addDays(-1) }
-    return s
-  }), [update])
+  const saveStreak = useCallback(() => update(spendSaver), [update])
   const recordEvent = useCallback((name, n = 1) => update(s => { s.events ??= {}; s.events[name] = (s.events[name] || 0) + n; return s }), [update])
   const setSetting = useCallback((k, v) => update(s => { s.settings[k] = v; return s }), [update])
   const replace = useCallback(obj => setP({ ...fresh(), ...obj, settings: { ...DEFAULT_SETTINGS, ...obj.settings } }), [])
@@ -328,13 +345,15 @@ export function cleanProgress(o) {
     xp: clamp(o.xp, 0, MAX_POINTS),
     streak: o.streak && typeof o.streak === 'object' ? { count: Math.round(clamp(o.streak.count, 0, 100000) || 0), last: day(o.streak.last) || null } : undefined,
     sessions: Array.isArray(o.sessions) ? o.sessions.slice(-400).filter(x => x && day(x.date) && clamp(x.mins, 0, 1440) !== undefined).map(x => ({ date: x.date, mins: clamp(x.mins, 0, 1440) })) : undefined,
-    missed: pick(o.missed, 5000, k => k.length <= 120, v => v && day(v.due) && Number.isInteger(v.box) && v.box >= 0 && v.box <= 2 ? { box: v.box, due: v.due } : undefined),
+    missed: pick(o.missed, 5000, k => k.length <= 120, v => v && day(v.due) && Number.isInteger(v.box) && v.box >= 0 && v.box <= 2 ? drop({ box: v.box, due: v.due, at: when(v.at) }) : undefined),
+    mastered: pick(o.mastered, 5000, k => k.length <= 120, when),
     plan: cleanPlan(o.plan),
     audit: o.audit && typeof o.audit === 'object' ? drop({ token: /^[A-Za-z0-9]{24}$/.test(o.audit.token) ? o.audit.token : undefined, url: /^https:\/\/[^\s]{4,292}$/.test(o.audit.url) ? o.audit.url : undefined, at: when(o.audit.at) }) : undefined,
     live: o.live && typeof o.live === 'object' && /^https:\/\/[^\s]{4,292}$/.test(o.live.url) ? drop({ url: o.live.url, at: when(o.live.at) }) : undefined,
     journal: pick(o.journal, 500, k => ID.test(k), v => str(v, 4000)),
     events: pick(o.events, 200, k => /^[\w-]{1,40}$/.test(k), v => clamp(v, 0, 1e6)),
     oxygen: clamp(o.oxygen, 0, 3),
+    saversUsed: Number.isInteger(o.saversUsed) ? clamp(o.saversUsed, 0, 100000) : undefined,
     daily: o.daily && typeof o.daily === 'object' && day(o.daily.last) ? { last: day(o.daily.last), count: Math.round(clamp(o.daily.count, 0, 100000) || 0), best: Math.round(clamp(o.daily.best, 0, 5) || 0), top: Math.round(clamp(o.daily.top, 0, 100000) || 0) } : undefined,
     bestStreak: clamp(o.bestStreak, 0, 100000),
     milestone: o.milestone && typeof o.milestone === 'object' && day(o.milestone.day) ? { n: Math.round(clamp(o.milestone.n, 0, 100000) || 0), day: day(o.milestone.day) } : undefined,
@@ -362,7 +381,10 @@ export function mergeProgress(a, raw, { keepLocalCode = false } = {}) {
   const out = { ...b, ...a, settings }
   out.stages = { ...b.stages }
   for (const [id, s] of Object.entries(a.stages || {})) { const o = out.stages[id]; out.stages[id] = !o ? s : { ...o, ...s, passed: !!(o.passed || s.passed), best: Math.max(o.best || 0, s.best || 0) } }
-  for (const k of ['xp', 'oxygen', 'bestStreak']) if (typeof a[k] === 'number' || typeof b[k] === 'number') out[k] = Math.max(a[k] || 0, b[k] || 0)
+  for (const k of ['xp', 'oxygen', 'bestStreak', 'saversUsed']) if (typeof a[k] === 'number' || typeof b[k] === 'number') out[k] = Math.max(a[k] || 0, b[k] || 0)
+  // a copy that has used more streak savers is the later one: its count stands, or a spent saver would come back
+  const ua = a.saversUsed || 0, ub = b.saversUsed || 0
+  if (ua !== ub) out.oxygen = (ua > ub ? a : b).oxygen || 0
   const sa = a.streak || {}, sb = b.streak || {}
   out.streak = (sb.last || '') > (sa.last || '') ? sb : (sa.last || '') > (sb.last || '') ? sa : (sa.count || 0) >= (sb.count || 0) ? sa : sb
   // the celebrated milestone: the later one wins, so neither device shows it again
@@ -373,7 +395,14 @@ export function mergeProgress(a, raw, { keepLocalCode = false } = {}) {
   out.events = { ...b.events }; for (const [k, v] of Object.entries(a.events || {})) out.events[k] = Math.max(v, out.events[k] || 0)
   // the same session can appear in both saves (from an earlier transfer): keep one copy
   const seen = new Set(); out.sessions = [...(b.sessions || []), ...(a.sessions || [])].filter(x => { const k = JSON.stringify(x); return seen.has(k) ? false : seen.add(k) }).sort((x, y) => (x.date > y.date ? 1 : -1)).slice(-400)
-  out.missed = { ...b.missed, ...a.missed }
+  // review queue: for each question the latest thing that happened to it wins, on this device if it's a tie
+  out.missed = {}; out.mastered = {}
+  for (const q of Object.keys({ ...b.missed, ...b.mastered, ...a.missed, ...a.mastered })) {
+    let best
+    for (const s of [a, b]) for (const [list, at] of [['mastered', s.mastered?.[q]], ['missed', s.missed?.[q] && (s.missed[q].at || '')]])
+      if (at !== undefined && (!best || at > best.at)) best = { list, at, value: s[list][q] }
+    out[best.list][q] = best.value
+  }
   out.journal = { ...b.journal, ...a.journal }
   // the capstone plan: the more recently edited copy wins (a plan is one document, not a set)
   if (a.plan || b.plan) out.plan = !b.plan ? a.plan : !a.plan ? b.plan : (b.plan.at || '') > (a.plan.at || '') ? b.plan : a.plan

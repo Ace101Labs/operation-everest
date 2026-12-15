@@ -319,7 +319,8 @@ select.typed { appearance: auto; }
 /* ---------- the Whiteout ---------- */
 .villain { position: relative; z-index: 1; background: linear-gradient(90deg, #1b2236, #121a2b); border: 1px solid #3a4560; border-left: 3px solid #b8c4d8; border-radius: 12px; padding: 10px 12px; margin: 8px 0; color: #d7dfec; font-size: 14px; line-height: 1.45; text-align: left; }
 .villain.cleared { border-left-color: var(--or); background: linear-gradient(90deg, #10284a, #0f2440); color: var(--hot); }
-.camp.locked, .camp.coming { filter: blur(0.6px) saturate(.5); opacity: .55; position: relative; }
+/* no blur here: a blurred card that also has the glass backdrop blur crashed WebKit's page (Safari engine) */
+.camp.locked, .camp.coming { filter: saturate(.5); opacity: .55; position: relative; }
 .camp.locked::after, .camp.coming::after { content: ''; position: absolute; inset: -6px; border-radius: 16px; background: linear-gradient(180deg, #dfe8f544, #dfe8f522); pointer-events: none; }
 
 /* ---------- how to play / install ---------- */
@@ -346,6 +347,8 @@ details.lesson-card > summary { cursor: pointer; list-style: none; } details.les
 .fx-card .big { text-align: center; } .fx-card h2 { text-align: center; margin: 4px 0 10px; }
 .q-text { font-size: 1.17em; font-weight: 700; margin: 1em 0; line-height: 1.35; } .q-text .md p { margin: 0; font: inherit; } .right-answer { margin: 6px 0; font-weight: 600; } .right-answer .md, .right-answer .md p { display: inline; margin: 0; }
 .loading { min-height: 60dvh; display: grid; place-items: center; color: var(--muted, #9fb0c8); }
+.crash { max-width: 520px; min-height: 60dvh; margin: 0 auto; padding: 24px 20px; display: flex; flex-direction: column; justify-content: center; }
+.crash h1 { font-size: 24px; margin: 0 0 8px; } .crash p { color: var(--mut); margin: 0 0 14px; }
 .reread { margin-bottom: 12px; font-size: 14px; opacity: .85; }
 .confirm-back { position: fixed; inset: 0; z-index: 60; display: grid; place-items: center; padding: 20px; background: rgba(4, 10, 22, .72); }
 .confirm-back .lesson-card { max-width: 420px; width: 100%; }

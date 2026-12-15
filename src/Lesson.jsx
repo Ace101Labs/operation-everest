@@ -25,8 +25,8 @@ const shuffle = a => { const out = [...a]; for (let i = out.length - 1; i > 0; i
 export function Lesson({ stage, onDone, platform, onTryPass }) {
   const saved = getPlace(stage.id) || {}
   const [part, setPart] = useState(Math.min(saved.part || 0, PARTS.length - 1))
-  const [card, setCard] = useState(saved.card || 0)
-  const [exStep, setExStep] = useState(saved.exStep || 0)
+  const [card, setCard] = useState(Math.min(saved.card || 0, stage.idea.length + (stage.teaches || []).length - 1)) // a lesson can get shorter after you saved your place
+  const [exStep, setExStep] = useState(Math.min(saved.exStep || 0, (stage.example?.steps?.length || 1) - 1))
   const [tried, setTried] = useState(!!saved.tried)
   // Predict-first stops: guesses made in the worked example (step index -> option index). Practice only, never graded.
   const [guess, setGuess] = useState(saved.guess || {})

@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { createElement, useEffect, useMemo, useRef, useState } from 'react'
 import { APP_NAME } from './progress.js'
 import { Snow } from './Snow.jsx'
 
@@ -49,12 +49,12 @@ const useUnit = () => {
   return k
 }
 
-// Extra tools that only some builds include; without them this is just the landing.
-const TOOLS = Object.values(import.meta.glob('./extras/landing.jsx', { eager: true }))[0]
-const KIT = { PIECES, LAYOUT_KEY, clampS }
+// Optional extras, when the page was opened with any; without them this is just the landing.
+const KIT = { h: createElement, useState, useRef, PIECES, LAYOUT_KEY, clampS }
+const EXTRA = globalThis.__landing?.(KIT)
 
 export function Landing(props) {
-  return TOOLS ? <TOOLS.Gate View={LandingView} kit={KIT} {...props} /> : <LandingView {...props} />
+  return <LandingView {...props} extra={EXTRA} />
 }
 
 function LandingView({ calm, onDone, extra }) {
@@ -65,7 +65,7 @@ function LandingView({ calm, onDone, extra }) {
   const held = Boolean(ed) // held open: no timer, no tap-to-leave
   useEffect(() => {
     if (held) return
-    fetch('/api/layout').then(r => (r.ok ? r.json() : null)).then(d => {
+    fetch('/api/layout' + location.search).then(r => (r.redirected ? location.replace(r.url) : r.ok ? r.json() : null)).then(d => {
       if (!d || typeof d !== 'object') return
       d = tidy(d); setLayout(d); try { localStorage.setItem(LAYOUT_KEY, JSON.stringify(d)) } catch {}
     }).catch(() => {})

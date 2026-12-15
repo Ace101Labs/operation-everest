@@ -26,7 +26,8 @@ const sha = v => createHash('sha256').update(String(v)).digest('hex')
 const scrub = t => t
   .replace(/[\w.+-]+@[\w-]+(\.[\w-]+)+/g, '[email removed]')
   .replace(/(?<![\w-])(\+?\d{1,3}[\s.-]?)?\(?\d{3}\)?[\s.-]?\d{3}[\s.-]?\d{4}(?![\w-])/g, '[number removed]') // phone-shaped only, so code and scores survive
-const tidy = t => String(t || '').replace(/[\u0000-\u0008\u000b-\u001f\u007f]/g, '').replace(/\s+\n/g, '\n').trim()
+// Cut first: the patterns here and in scrub get slow on very long text (the form itself stops at MAX).
+const tidy = t => String(t || '').slice(0, MAX * 4).replace(/[\u0000-\u0008\u000b-\u001f\u007f]/g, '').replace(/\s+\n/g, '\n').trim()
 
 export default async function handler(req, res) {
   res.setHeader('Cache-Control', 'no-store')
@@ -35,6 +36,7 @@ export default async function handler(req, res) {
   if (req.method !== 'POST') { res.setHeader('Allow', 'POST'); return res.status(405).json({ error: 'method not allowed' }) }
   let b
   try { b = typeof req.body === 'string' ? JSON.parse(req.body) : req.body || {} } catch { return res.status(400).json({ error: 'bad json' }) }
+  if (!b || typeof b !== 'object') return res.status(400).json({ error: 'bad input' })
   // Bots: a hidden field people never see or fill, and a form sent faster than anyone types.
   if (b.hp || !(Number(b.ms) >= 3000)) return res.status(204).end()
   const ip = ipOf(req)

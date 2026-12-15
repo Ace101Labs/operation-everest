@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { Questions } from './Stage.jsx'
+import { StreakSave } from './StreakSave.jsx'
 import { learnedPool, dailyPool, streakAtRisk, milestoneDue } from './progress.js'
 import { Burst, Range } from './Snow.jsx'
 
@@ -21,7 +22,7 @@ function Shell({ title, sub, close, children }) {
     <div className="screen stage-screen">
       <Range still calm />
       <header className="bar-top">
-        <button className="icon" onClick={close}>✕</button>
+        <button className="icon" aria-label="Close" onClick={close}>✕</button>
         <div><small>{sub}</small><strong>{title}</strong></div>
       </header>
       <div className="stage-body">{children}</div>
@@ -109,18 +110,6 @@ export function Daily({ p, close, recordAnswer, recordDaily, saveStreak, celebra
       <button className="btn primary wide" onClick={() => { savers.current = p.oxygen || 0; setGo(true) }}>Start the run</button>
     </div>
   </Shell>
-}
-
-// Missed yesterday: offer a streak saver before today's run starts the streak over.
-export function StreakSave({ p, saveStreak }) {
-  const n = p.streak.count, have = p.oxygen || 0
-  return <div className="lesson-card streak-save">
-    <p><strong>🔥 Your {n}-day streak broke yesterday.</strong></p>
-    {have > 0
-      ? <><p>Use a 🛟 streak saver to keep it? You have {have}. This offer lasts until midnight tonight.</p>
-          <button className="btn primary wide" onClick={saveStreak}>🛟 Save my {n}-day streak</button></>
-      : <p>You have no streak savers, so today's run starts a new streak. Every 7 days in a row earns one.</p>}
-  </div>
 }
 
 // Every 7 days in a row (7, 14, 21 … no end): a pop-up of its own after the results close.

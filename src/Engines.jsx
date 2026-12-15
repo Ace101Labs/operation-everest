@@ -99,7 +99,7 @@ function usePreview() {
     const on = e => {
       if (!frame.current || e.source !== frame.current.contentWindow || !e.data?.__everest) return
       if (e.data.type === 'log') setLogs(l => [...l.slice(-30), { line: e.data.line, err: e.data.err }])
-      if (e.data.type === 'error') setLogs(l => [...l, { line: e.data.msg, err: true }])
+      if (e.data.__everest === 'error') setLogs(l => [...l, { line: e.data.msg, err: true }])
       if (e.data.type === 'checks' && pending.current) { pending.current(e.data.res); pending.current = null }
     }
     addEventListener('message', on); return () => removeEventListener('message', on)
@@ -107,9 +107,18 @@ function usePreview() {
   const check = checks => new Promise(resolve => {
     pending.current = resolve
     frame.current?.contentWindow?.postMessage({ __everestCheck: true, checks }, '*')
-    setTimeout(() => { if (pending.current) { pending.current(checks.map(() => ({ ok: false, got: 'the page did not respond' }))); pending.current = null } }, 2500)
+    // only this check's own timer may fail it: an earlier check's leftover timer must not
+    setTimeout(() => { if (pending.current === resolve) { pending.current(checks.map(() => ({ ok: false, got: 'the page did not respond' }))); pending.current = null } }, 2500)
   })
-  return { frame, logs, setLogs, check }
+  // Resolves once the next page has loaded, so a slow phone never grades the previous code. Call before setDoc.
+  const loaded = () => new Promise(resolve => {
+    const el = frame.current
+    if (!el) return resolve()
+    const t = setTimeout(done, 4000)
+    function done() { clearTimeout(t); el.removeEventListener('load', done); resolve() }
+    el.addEventListener('load', done)
+  })
+  return { frame, logs, setLogs, check, loaded }
 }
 
 async function runChecks(check, checks, srcdocSetter) {
@@ -130,11 +139,13 @@ export function WebEngine({ task, onPass }) {
   const [code, setCode] = useState(task.starter || '<!doctype html>\n<html>\n<head></head>\n<body>\n\n</body>\n</html>')
   const [doc, setDoc] = useState(injectChecker(code))
   const [report, setReport] = useState(null)
-  const { frame, logs, setLogs, check } = usePreview()
+  const { frame, logs, setLogs, check, loaded } = usePreview()
   const run = () => { setLogs([]); setReport(null); setDoc(injectChecker(code) + `<!-- ${Date.now()} -->`) }
   const verify = async () => {
+    const ready = loaded()
     setDoc(injectChecker(code) + `<!-- ${Date.now()} -->`); setLogs([])
-    await new Promise(r => setTimeout(r, 400))
+    await ready
+    await new Promise(r => setTimeout(r, 100))
     const items = await runChecks(check, task.checks || [])
     setReport(items)
     if (items.every(x => x.ok)) onPass?.(code)
@@ -156,7 +167,7 @@ export function ReactEngine({ task, onPass }) {
   const [doc, setDoc] = useState('')
   const [err, setErr] = useState(null)
   const [report, setReport] = useState(null)
-  const { frame, logs, setLogs, check } = usePreview()
+  const { frame, logs, setLogs, check, loaded } = usePreview()
   const build = () => {
     try {
       const out = transform(code, { transforms: ['jsx', 'imports', ...(task.lang === 'tsx' ? ['typescript'] : [])], production: true }).code
@@ -168,8 +179,10 @@ export function ReactEngine({ task, onPass }) {
   }
   useEffect(() => { build() }, [])
   const verify = async () => {
+    const ready = loaded()
     if (!build()) return
-    await new Promise(r => setTimeout(r, 600))
+    await ready
+    await new Promise(r => setTimeout(r, 200)) // let React draw
     const items = await runChecks(check, task.checks || [])
     setReport(items)
     if (items.every(x => x.ok)) onPass?.(code)

@@ -28,7 +28,7 @@ async function copy(text) {
 function Header({ stage, close, step, total }) {
   return (
     <header className="bar-top">
-      <button className="icon" onClick={close}>✕</button>
+      <button className="icon" aria-label="Close" onClick={close}>✕</button>
       <div><small>{TYPE[stage.type].icon} {stage.type === 'boss' ? 'BOSS FIGHT' : (stage.type === 'avalanche' || stage.type === 'yeti') ? 'CHALLENGE' : TYPE[stage.type].name} · up to {stage.xp} XP</small><strong>{stage.title}</strong></div>
       {total ? <div className="steps">{step}/{total}</div> : null}
     </header>

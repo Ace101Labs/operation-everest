@@ -16,7 +16,7 @@ export function Acclimatize({ p, back, recordAnswer }) {
   return (
     <div className="screen stage-screen">
       <header className="bar-top">
-        <button className="icon" onClick={back}>✕</button>
+        <button className="icon" aria-label="Close" onClick={back}>✕</button>
         <div><small>🧤 Dropped gear</small><strong>Pick up your gear</strong></div>
       </header>
       <div className="stage-body">

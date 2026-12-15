@@ -31,7 +31,7 @@ export function TerminalStage({ stage: task, onPass, passLabel = '⛑️ All ste
   const [draft, setDraft] = useState('')
   const [hist, setHist] = useState([])
   const [, force] = useState(0)
-  const screen = useRef(null), field = useRef(null)
+  const screen = useRef(null), field = useRef(null), draftField = useRef(null)
   const steps = stage.steps.map(s => ({ ...s, done: checkStep(s, fs, cwd, runs, cmds) }))
   const allDone = steps.every(s => s.done)
   useEffect(() => { screen.current?.scrollTo(0, screen.current.scrollHeight) }, [lines])
@@ -53,14 +53,20 @@ export function TerminalStage({ stage: task, onPass, passLabel = '⛑️ All ste
     if (r.edit) { setEditing(r.edit); setDraft(fsContent(fs, r.edit)) }
     force(n => n + 1)
   }
-  const key = (k) => { setInput(i => i + k); field.current?.focus() }
+  // Shortcut keys go in at the cursor (not always at the end), and the cursor lands just after them.
+  const typeAt = (el, value, set, k) => {
+    const a = el?.selectionStart ?? value.length, b = el?.selectionEnd ?? value.length
+    set(value.slice(0, a) + k + value.slice(b))
+    requestAnimationFrame(() => { if (el) { el.focus(); el.selectionStart = el.selectionEnd = a + k.length } })
+  }
+  const key = (k) => typeAt(field.current, input, setInput, k)
 
   if (editing) return (
     <div className="editor">
       <div className="editor-bar"><span>✏️ {short(editing)}</span></div>
-      <textarea autoFocus aria-label="Your code" value={draft} onChange={e => setDraft(e.target.value)} rows={10} spellCheck="false" autoCapitalize="off" autoCorrect="off" />
+      <textarea ref={draftField} autoFocus aria-label="Your code" value={draft} onChange={e => setDraft(e.target.value)} rows={10} spellCheck="false" autoCapitalize="off" autoCorrect="off" />
       <div className="keys">{['console.log(', '"', '(', ')', ';', '\n'].map(k => (
-        <button key={k} onClick={() => setDraft(d => d + k)}>{k === '\n' ? '↵' : k}</button>))}</div>
+        <button key={k} onPointerDown={e => e.preventDefault()} onClick={() => typeAt(draftField.current, draft, setDraft, k)}>{k === '\n' ? '↵' : k}</button>))}</div>
       <div className="row">
         <button className="btn" onClick={() => setEditing(null)}>Cancel</button>
         <button className="btn primary" onClick={() => { setFile(fs, editing, draft); setEditing(null); setLines(l => [...l, { t: 'sys', s: `saved ${short(editing)}` }]); force(n => n + 1) }}>Save</button>
@@ -84,7 +90,7 @@ export function TerminalStage({ stage: task, onPass, passLabel = '⛑️ All ste
         </form>
       </div>
       <div className="keys">{[...(stage.keys || ['ls', 'cd ', 'pwd', 'mkdir ', 'edit ', 'node ', 'cat ', '..', '~', '/']), ...['-', '.', '|', '>', '"', '*'].filter(k => !(stage.keys || ['/']).includes(k))].map(k => (
-        <button key={k} onClick={() => key(k)}>{k.trim()}</button>))}
+        <button key={k} onPointerDown={e => e.preventDefault()} onClick={() => key(k)}>{k.trim()}</button>))}
         <button onClick={submit}>⏎</button></div>
       {allDone
         ? <button className="btn primary wide" onClick={() => onPass(snapshot(fs))}>{passLabel}</button>

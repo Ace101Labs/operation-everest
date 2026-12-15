@@ -12,6 +12,12 @@ const ALPHA = '0123456789ABCDEFGHJKMNPQRSTVWXYZ' // Crockford base32: no I, L, O
 export const getLink = () => { try { return JSON.parse(localStorage.getItem(KEY)) } catch { return null } }
 const setLink = v => v ? localStorage.setItem(KEY, JSON.stringify(v)) : localStorage.removeItem(KEY)
 
+// A sync takes a moment, and the player can unlink, erase or link a different code while it
+// runs. Its result only counts while the code it started with is still the linked one.
+const still = link => getLink()?.code === link.code
+// Remember when the last sync ran. Only a label, so a full storage must not fail the sync.
+const stamp = link => { try { setLink({ ...link, last: new Date().toISOString() }) } catch {} }
+
 export function newCode() {
   const bytes = crypto.getRandomValues(new Uint8Array(20)) // 20 chars x 5 bits = 100 bits
   const c = [...bytes].map(b => ALPHA[b & 31]).join('')
@@ -81,13 +87,16 @@ const same = (a, b) => JSON.stringify(shared(a)) === JSON.stringify(shared(b))
 // write=false only reads (used on open, to keep uploads rare; the free tier counts them).
 export async function syncNow(local, { write = true } = {}) {
   const link = getLink(); if (!link) return local
+  const own = local
   const { id, key } = await keys(link.code)
   for (let tries = 0; tries < 3; tries++) {
     const { remote, etag } = await pull(id, key)
+    if (!still(link)) return own
     const merged = remote ? mergeProgress(local, { ...remote, settings: remote.settings || {} }) : local
-    if (!write || (remote && same(remote, merged))) { setLink({ ...link, last: new Date().toISOString() }); return merged }
+    if (!write || (remote && same(remote, merged))) { stamp(link); return merged }
     const r = await push(id, key, { ...shared(merged), settings: merged.settings }, etag)
-    if (!r.conflict) { setLink({ ...link, last: new Date().toISOString() }); return merged }
+    if (!still(link)) return own
+    if (!r.conflict) { stamp(link); return merged }
     local = merged // someone saved in between: combine with theirs and try again
   }
   return local

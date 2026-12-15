@@ -32,7 +32,7 @@ function Shell({ close, children }) {
     <div className="screen stage-screen">
       <Range still calm />
       <header className="bar-top">
-        <button className="icon" onClick={close}>✕</button>
+        <button className="icon" aria-label="Close" onClick={close}>✕</button>
         <div><small>🦍 From memory · {ROUND} in a row</small><strong>Yeti chase</strong></div>
       </header>
       <div className="stage-body">{children}</div>

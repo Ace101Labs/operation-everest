@@ -91,7 +91,7 @@ function project(camp, stage, saved, practice = false) {
     } else files['.gitignore'] = 'node_modules\n'
     run.push(...(stage.env ? ['cp .env.example .env'] : []), 'npm install', 'npm start')
     const port = (code.match(/listen\(\s*(\d+)/) || [])[1] || '3000'
-    if (stage.requests?.length) notes.push('Try it from another terminal while it runs:\n\n```\n' + stage.requests.slice(0, 6).map(r => `curl -i${r.method !== 'GET' ? ` -X ${r.method}` : ''}${r.body ? ` -H "Content-Type: application/json" -d '${JSON.stringify(r.body)}'` : ''}${Object.entries(r.headers || {}).map(([k, v]) => ` -H "${k}: ${v}"`).join('')} http://localhost:${port}${r.path}`).join('\n') + '\n```')
+    if (stage.requests?.length) notes.push('Try it from another terminal while it runs:\n\n```\n' + stage.requests.slice(0, 6).map(r => `curl -i${r.method !== 'GET' ? ` -X ${r.method}` : ''}${r.body ? ` -H "Content-Type: application/json" -d '${JSON.stringify(r.body)}'` : ''}${Object.entries(r.headers || {}).map(([k, v]) => ` -H "${k}: ${v}"`).join('')} "http://localhost:${port}${r.path}"`).join('\n') + '\n```')
   } else if (kind === 'web') {
     files['index.html'] = code
     run.push('open index.html in your browser (double-click it)')

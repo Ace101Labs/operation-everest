@@ -40,7 +40,7 @@ export function Settings({ p, back, replace, reset, setSetting, net, sync, openL
   return (
     <div className="screen">
       <header className="bar-top">
-        <button className="icon" onClick={back}>‹</button>
+        <button className="icon" aria-label="Back" onClick={back}>‹</button>
         <div><small>Settings</small><strong>Game and progress</strong></div>
       </header>
       <div className="settings">
@@ -111,7 +111,10 @@ function SyncCard({ sync, net }) {
   const [show, setShow] = useState(false)
   const [joining, setJoining] = useState(false)
   const [note, setNote] = useState('')
-  const start = async code => { await linkWith(code); setLink(getLink()); sync.setState('linked'); await sync.run(true); setNote('') }
+  const start = async code => {
+    try { await linkWith(code) } catch { return setNote('This device couldn\'t save the link (its storage is full or blocked, as in a private window). Free some space or leave private browsing, then try again.') }
+    setLink(getLink()); sync.setState('linked'); await sync.run(true); setNote('')
+  }
   const turnOn = () => start(newCode())
   const join = () => { const c = cleanCode(typed); if (!c) return setNote('That doesn\'t look like a link code. A link code has 20 letters and numbers.'); setTyped(''); start(c) }
   const off = () => { if (confirm('Unlink this device? Your progress stays on it, but it stops updating from your other devices.')) { unlink(); setLink(null); sync.setState('off') } }

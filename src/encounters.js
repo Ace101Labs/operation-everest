@@ -11,10 +11,11 @@ const STAYS = { gear: 60 } // minutes an arrival waits before it leaves (none = 
 const today = () => new Date().toLocaleDateString('en-CA')
 
 function salt() {
-  let s = localStorage.getItem(KEY + '.salt')
-  if (!s) { s = Math.random().toString(36).slice(2, 10); localStorage.setItem(KEY + '.salt', s) }
+  let s = localStorage.getItem(KEY + '.salt') || spareSalt
+  if (!s) { s = Math.random().toString(36).slice(2, 10); spareSalt = s; try { localStorage.setItem(KEY + '.salt', s) } catch {} }
   return s
 }
+let spareSalt = '' // used when this device's storage is full
 // Small seeded random numbers (mulberry32) so a day's schedule is the same on every reload.
 function rng(seed) {
   let h = 1779033703 ^ seed.length
@@ -44,7 +45,7 @@ export function spendArrival(kind) {
   if (i < 0) return
   const v = read()
   v.used[kind] = [...(v.used[kind] || []), i]
-  localStorage.setItem(KEY, JSON.stringify(v))
+  try { localStorage.setItem(KEY, JSON.stringify(v)) } catch {}
   window.dispatchEvent(new Event('everest-arrivals'))
 }
 
