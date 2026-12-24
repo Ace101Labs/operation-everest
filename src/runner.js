@@ -222,7 +222,8 @@ export function grade(stage, r) {
     const ok = !res.e && res.v === JSON.stringify(c.equals === undefined ? null : c.equals)
     report.push({ label: c.label || `${c.expr} → ${JSON.stringify(c.equals)}`, ok, detail: res.e || (res.v !== undefined ? `got ${res.v}` : '') })
   })
-  return { pass: report.every(x => x.ok), report }
+  // nothing to check is not a pass: an empty report never counts as done
+  return { pass: report.length > 0 && report.every(x => x.ok), report }
 }
 
 // The "Send to your computer" bridge. Real-computer safety rules:

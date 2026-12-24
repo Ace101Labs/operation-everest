@@ -367,6 +367,17 @@ export function cleanProgress(o) {
   })
 }
 
+// A pass on either device counts, unless the other device knocked the stage back after that pass.
+// Every attempt (even a failed one) rewrites at, so a later failed try never cancels a pass; only a
+// knock-back does. A fresh pass made after the knock-back still wins over it.
+const keeps = (x, other) => !!x.passed && !(other.knockedBack && other.knockedBack > (x.at || ''))
+function mergeStage(o, s) {
+  const passed = keeps(o, s) || keeps(s, o)
+  const at = [o.at, s.at].filter(Boolean).sort().pop()
+  const knockedBack = [o.knockedBack, s.knockedBack].filter(Boolean).sort().pop()
+  return { ...o, ...s, passed, best: Math.max(o.best || 0, s.best || 0), ...(at ? { at } : {}), ...(knockedBack ? { knockedBack } : {}) }
+}
+
 // Combines two progress saves without losing anything: a stage counts as cleared if it was
 // cleared on either device; numbers keep the higher value; review queues and journals join up.
 // Settings stay as they are on this device. `b` is the save from elsewhere: it is checked
@@ -380,7 +391,7 @@ export function mergeProgress(a, raw, { keepLocalCode = false } = {}) {
   for (const k of ['playerName', 'avatar', 'theme', 'terminalTheme', 'accent', 'weeklyHours']) if (b.settings && (settings[k] === undefined || settings[k] === DEFAULT_SETTINGS[k]) && b.settings[k] !== undefined) settings[k] = b.settings[k]
   const out = { ...b, ...a, settings }
   out.stages = { ...b.stages }
-  for (const [id, s] of Object.entries(a.stages || {})) { const o = out.stages[id]; out.stages[id] = !o ? s : { ...o, ...s, passed: !!(o.passed || s.passed), best: Math.max(o.best || 0, s.best || 0) } }
+  for (const [id, s] of Object.entries(a.stages || {})) { const o = out.stages[id]; out.stages[id] = !o ? s : mergeStage(o, s) }
   for (const k of ['xp', 'oxygen', 'bestStreak', 'saversUsed']) if (typeof a[k] === 'number' || typeof b[k] === 'number') out[k] = Math.max(a[k] || 0, b[k] || 0)
   // a copy that has used more streak savers is the later one: its count stands, or a spent saver would come back
   const ua = a.saversUsed || 0, ub = b.saversUsed || 0

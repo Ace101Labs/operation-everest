@@ -13,7 +13,8 @@ const P = await import('../src/progress.js')
 const { ACHIEVEMENTS, GEAR } = await import('../src/rewards.js')
 const { deal } = await import('../src/deal.js')
 const { platformOf } = await import('../src/platforms.js')
-const { schedule } = await import('../src/encounters.js')
+const { schedule, waiting, spendArrival } = await import('../src/encounters.js')
+globalThis.window = { dispatchEvent() {} }
 const { grade } = await import('../src/runner.js')
 const { safeName } = P
 
@@ -212,6 +213,55 @@ const isBoss = s => s.type === 'boss'
   ok('the schedule changes from day to day', days.size > 20)
 }
 
+// 10b. Gear pick-ups carry past midnight for their hour; spent ones stay spent; the Yeti never carries over.
+{
+  const RealDate = Date
+  const at = (iso) => { globalThis.Date = class extends RealDate { constructor(...a) { super(...(a.length ? a : [iso])) } static now() { return new RealDate(iso).getTime() } } }
+  const KEY = 'everest.arrivals'
+  const hm = m => `${String(Math.floor(m / 60) % 24).padStart(2, '0')}:${String(m % 60).padStart(2, '0')}:00`
+  const stamp = (day, m) => `${day}T${hm(m)}`
+  // Find two days in a row where the first one's last gear arrival is late evening and the second one's first is not right at midnight.
+  let found = null
+  for (let d = 1; d < 28 && !found; d++) {
+    const a = `2026-11-${String(d).padStart(2, '0')}`, b = `2026-11-${String(d + 1).padStart(2, '0')}`
+    const ta = schedule('gear', a), tb = schedule('gear', b)
+    const last = ta[ta.length - 1]
+    if (last >= 1380 && tb[0] > 35) found = { a, b, last, first: tb[0] }
+  }
+  if (found) {
+    const { a, b, last } = found
+    const left = 1440 - last // minutes from the arrival to midnight
+    mem.delete(KEY)
+    at(stamp(a, last)); ok('gear: waiting when it arrives late', waiting('gear') >= 0)
+    at(stamp(b, 0)); ok('gear: still waiting just after midnight', waiting('gear') >= 0)
+    at(stamp(b, 60 - left)); ok('gear: still waiting at the end of its hour', waiting('gear') >= 0)
+    at(stamp(b, 61 - left)); ok('gear: gone once its hour is up', waiting('gear') < 0)
+    // Spent before midnight stays spent after it.
+    mem.delete(KEY)
+    at(stamp(a, last)); spendArrival('gear')
+    at(stamp(b, 5)); ok('gear: spent before midnight is not offered again after it', waiting('gear') < 0)
+    // Spent after midnight (carried) stays spent, and the old saved shape still reads.
+    mem.set(KEY, JSON.stringify({ day: a, used: {} }))
+    at(stamp(b, 0)); ok('gear: old saved shape still carries over', waiting('gear') >= 0)
+    spendArrival('gear'); at(stamp(b, 2)); ok('gear: spent carry-over is gone', waiting('gear') < 0)
+    // Yeti has no stay limit, so it never carries over.
+    mem.delete(KEY)
+    const yb = schedule('yeti', b)
+    if (yb[0] > 0) { at(stamp(b, 0)); ok('yeti: nothing carried over from yesterday', waiting('yeti') < 0) }
+  } else ok('gear: found a late-arrival sample day to test', false)
+  globalThis.Date = RealDate
+  mem.delete(KEY)
+  // Ordinary midday case unchanged: an arrival waits until its hour is up, and spending it clears it.
+  const day = '2026-12-15', gt = schedule('gear', day), mid = gt.find(t => t > 120 && t < 1200)
+  if (mid !== undefined) {
+    at(stamp(day, mid)); ok('gear: midday arrival is waiting', waiting('gear') >= 0)
+    spendArrival('gear'); ok('gear: midday arrival spent', waiting('gear') < 0)
+    mem.delete(KEY); at(stamp(day, mid + 61)); ok('gear: midday arrival leaves after an hour', waiting('gear') < 0 || gt.some(t => t > mid && t <= mid + 61))
+    globalThis.Date = RealDate
+  }
+  mem.delete(KEY)
+}
+
 // 11. Grading: a run passes only when the output matches exactly and every check gives its value.
 {
   const exp = { expect: ['1', '2'] }
@@ -230,6 +280,37 @@ const isBoss = s => s.type === 'boss'
 
 // Keep the alts table reachable so a renamed question id shows up as a missing key, not a silent skip.
 ok('alternative versions table is populated', Object.keys(ALTS).length > 0)
+
+// 9. Two devices, one save: a knock-back is not undone by an older copy that still says passed (12-21 bug hunt).
+{
+  const T1 = '2024-01-01T10:00:00.000Z', T2 = '2024-01-02T09:00:00.000Z', T3 = '2024-01-03T11:00:00.000Z'
+  const knocked = blank({ stages: { L1: { best: 1, passed: false, at: T1, knockedBack: T2 } } })
+  const oldPass = blank({ stages: { L1: { best: 1, passed: true, at: T1 } } })
+  const rePass = blank({ stages: { L1: { best: 1, passed: true, at: T3 } } })
+  ok('a knock-back here stays knocked back after merging an older pass', P.mergeProgress(knocked, oldPass).stages.L1.passed === false)
+  ok('the same holds when the older pass is on this device', P.mergeProgress(oldPass, knocked).stages.L1.passed === false)
+  ok('a fresh pass after the knock-back wins over it', P.mergeProgress(knocked, rePass).stages.L1.passed === true)
+  ok('the knock-back time is kept after a merge', P.mergeProgress(oldPass, knocked).stages.L1.knockedBack === T2)
+  ok('best score still keeps the higher value across devices', P.mergeProgress(knocked, oldPass).stages.L1.best === 1)
+  const T5 = '2024-01-05T10:00:00.000Z'
+  const laterFail = blank({ stages: { L1: { best: 0.5, passed: false, at: T5 } } })
+  ok('a pass on one device survives a later failed try on the other', P.mergeProgress(oldPass, laterFail).stages.L1.passed === true)
+  ok('the same holds the other way round', P.mergeProgress(laterFail, oldPass).stages.L1.passed === true)
+}
+
+// 9b. Grading: a stage with nothing to check can never pass (an empty report is not a pass).
+{
+  ok('a run with nothing to check does not pass', grade({}, { ok: true, out: [], results: [] }).pass === false)
+  ok('a run that matches its expected output passes', grade({ expect: ['hi'] }, { ok: true, out: ['hi'], results: [] }).pass === true)
+}
+
+// 10. QA gaps: a best score above 1 is capped at 1, and a 0-day streak is never a milestone.
+{
+  const big = P.cleanProgress({ stages: { '2-1': { best: 1.5, passed: true } } }).stages['2-1']
+  ok('a best score of 1.5 is capped to 1 (and a pass is kept)', big?.best === 1 && big?.passed === true)
+  const zero = blank({ streak: { count: 0, last: P.addDays(0) } })
+  ok('a 0-day streak is not a milestone, even on a day it would otherwise count', !P.milestoneDue(zero))
+}
 
 if (bad) { console.error(`check-progress: ${bad} failed`); process.exit(1) }
 console.log('check-progress: ok')
