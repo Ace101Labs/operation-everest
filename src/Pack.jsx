@@ -66,7 +66,7 @@ function Certificate({ p, summited, onTop }) {
     g.fillStyle = '#EEF6FF'; g.beginPath(); g.moveTo(600, 300); g.lineTo(540, 380); g.lineTo(580, 370); g.lineTo(600, 400); g.lineTo(625, 368); g.lineTo(660, 380); g.fill()
     g.strokeStyle = '#5CC8FF'; g.lineWidth = 6; g.strokeRect(30, 30, 1140, 790)
     // dark panel so the name and stats stay readable over the mountain
-    g.fillStyle = 'rgba(6, 10, 19, 0.78)'; g.beginPath(); g.roundRect(130, 405, 940, 300, 24); g.fill()
+    g.fillStyle = 'rgba(6, 10, 19, 0.78)'; g.beginPath(); panel(g, 130, 405, 940, 300, 24); g.fill()
     g.strokeStyle = 'rgba(92, 200, 255, 0.35)'; g.lineWidth = 2; g.stroke()
     g.textAlign = 'center'; g.fillStyle = '#BFEBFF'; g.font = 'bold 36px monospace'; g.fillText(APP_NAME.toUpperCase(), 600, 110)
     g.fillStyle = '#ffffff'; g.font = 'bold 64px sans-serif'; g.fillText('Summit Certificate', 600, 190)
@@ -95,10 +95,14 @@ function Certificate({ p, summited, onTop }) {
   </div>
 }
 
+// Older browsers have no roundRect (Safari under 16, Firefox under 112): a plain rectangle will do.
+const panel = (g, x, y, w, h, r) => (g.roundRect ? g.roundRect(x, y, w, h, r) : g.rect(x, y, w, h))
+
 // 📦 The Summit Pack: your own code from the climb as real projects, plus your Field Guide.
 function SummitPack({ p, ready }) {
   const [url, setUrl] = useState(null)
   const saved = Object.keys(p.code || {}).length
+  useEffect(() => () => { if (url) URL.revokeObjectURL(url) }, [url])
   const make = () => { const { files } = summitPack(p); setUrl(URL.createObjectURL(zip(files))) }
   return <div className="lesson-card">
     <h3>📦 Summit Pack</h3>
@@ -132,7 +136,7 @@ function Score({ p }) {
     { const nm = p.settings.playerName || 'A climber'; let fs = 64; do { g.font = `bold ${fs}px sans-serif` } while (g.measureText(nm).width > 900 && (fs -= 4) > 24); g.fillStyle = '#FFD166'; g.fillText(nm, 540, 215) }
     g.fillStyle = '#ffffff'; g.font = 'bold 150px sans-serif'; g.fillText(sc.points.toLocaleString(), 540, 395)
     g.font = '36px sans-serif'; g.fillStyle = '#BFEBFF'; g.fillText(`points of ${MAX_POINTS.toLocaleString()}`, 540, 450)
-    g.fillStyle = 'rgba(6, 10, 19, 0.8)'; g.beginPath(); g.roundRect(120, 790, 840, 200, 24); g.fill()
+    g.fillStyle = 'rgba(6, 10, 19, 0.8)'; g.beginPath(); panel(g, 120, 790, 840, 200, 24); g.fill()
     g.fillStyle = '#ffffff'; g.font = 'bold 40px sans-serif'; g.fillText(sc.grade == null ? 'Grade: first quiz pending' : `Grade ${sc.grade}%`, 540, 850)
     g.font = '30px sans-serif'; g.fillStyle = '#BFEBFF'; g.fillText(route, 540, 905)
     g.fillStyle = '#ffffff'; g.font = '28px monospace'; g.fillText(location.host, 540, 960)

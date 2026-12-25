@@ -36,6 +36,7 @@ export function Storm({ p, close, recordAnswer, recordEvent }) {
   const qs = useMemo(() => random(learnedPool(p), 3), [])
   const [go, setGo] = useState(false)
   const [score, setScore] = useState(null)
+  if (qs.length < 3) return <Shell title="Storm on the trail" sub="⛈️ Quick hits" close={close}><div className="boss-intro"><div className="big">⛺</div><h2>The storm blows past</h2><p>Learn a few more things first, then it can test you.</p><button className="btn primary wide" onClick={close}>Back to camp</button></div></Shell>
   if (score !== null) {
     const won = score === 1
     return <Shell title="Storm on the trail" sub="⛈️ Quick hits" close={close}>

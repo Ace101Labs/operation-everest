@@ -49,6 +49,10 @@ export function Chase({ p, close, recordEvent }) {
   const [lead, setLead] = useState(LEAD)
   const [log, setLog] = useState([]) // { item, ok, given }
   const [done, setDone] = useState(false)
+  const timer = useRef(0)
+  useEffect(() => () => clearTimeout(timer.current), [])
+  // The mountain only offers the chase with 5 or more recall items; a sync knock-back must not crash it.
+  if (items.length < ROUND) return <Shell close={close}><div className="boss-intro"><div className="big">🦍</div><h2>Nothing to practise yet</h2><p>Pass a few more lessons first. The Yeti will find you.</p><button className="btn primary wide" onClick={close}>Back to the mountain</button></div></Shell>
   if (done) {
     const right = log.filter(x => x.ok).length, caught = lead <= 0
     const missed = log.filter(x => !x.ok)
@@ -82,8 +86,8 @@ export function Chase({ p, close, recordEvent }) {
     if (nextLead <= 0 || i + 1 >= items.length) {
       if (nextLead > 0 && nextLog.every(x => x.ok)) recordEvent?.('chase-clean')
       if (nextLead > 0) recordEvent?.('chase-escape')
-      setTimeout(() => setDone(true), 900)
-    } else setTimeout(() => setI(i + 1), 1400)
+      timer.current = setTimeout(() => setDone(true), 900)
+    } else timer.current = setTimeout(() => setI(i + 1), 1400)
   }
   return <Shell close={close}>
     <div className="chase-track" aria-label={`The Yeti is ${lead} steps behind`}>

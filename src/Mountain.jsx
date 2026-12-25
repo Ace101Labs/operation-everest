@@ -15,7 +15,7 @@ const untilMidnight = () => {
   return m >= 60 ? `${Math.floor(m / 60)}h ${m % 60}m` : `${m}m`
 }
 
-const LABEL = { done: 'Summited ✓', open: 'Open', locked: 'Locked: beat the previous camp\'s boss', blocked: 'Locked', coming: 'Coming soon' }
+const LABEL = { done: 'Summited ✓', open: 'Open', locked: 'Locked: beat the previous camp\'s boss', coming: 'Coming soon' }
 
 
 export function Mountain({ p, net, paused, saveStreak, openCamp, openStage, openSettings, openGuide, openReview, openPack, openDaily, openChase }) {

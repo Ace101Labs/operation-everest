@@ -44,5 +44,21 @@ const ok = (name, yes) => { if (!yes) { bad++; console.error('✗ ' + name) } }
   ok('all three deaths set the flag', (src.match(/dying\.current = true; setTimeout\(\(\) => setDead\(/g) || []).length === 3)
 }
 
+// Second batch (review fixes 2): source-level rules, no browser
+{
+  const rd = f => readFileSync(new URL('../src/' + f, import.meta.url), 'utf8')
+  const own = rd('OwnStage.jsx'), pack = rd('Pack.jsx'), chase = rd('Chase.jsx'), quick = rd('Quick.jsx'), climb = rd('Climb.jsx'), mtn = rd('Mountain.jsx')
+  ok('OS1: an edit clears the passed snapshot', /onChange=\{v => \{[^}]*setPassed\(null\)/.test(own))
+  ok('OS2: saved files sit over the starter files', /\.\.\.kit\.starter, \.\.\.\(files \|\| \{\}\)/.test(own))
+  ok('OS3: run has a busy guard and a catch', /if \(running\) return/.test(own) && /catch \(e\)/.test(own) && /finally \{ setRunning\(false\)/.test(own))
+  ok('PK2: roundRect is feature-detected, no bare call', !/g\.roundRect\(/.test(pack.replace(/g\.roundRect \?[^\n]*\n/, '')) && /g\.roundRect \?/.test(pack))
+  ok('PK2: the blob URL is revoked', /revokeObjectURL/.test(pack))
+  ok('CH1: Chase guards a short pool', /items\.length < ROUND\) return/.test(chase))
+  ok('Chase timeouts are cleared on unmount', /clearTimeout\(timer\.current\)/.test(chase) && (chase.match(/timer\.current = setTimeout/g) || []).length === 2)
+  ok('Q1: Storm guards a short pool', /qs\.length < 3\) return/.test(quick))
+  ok('Climb: the landing timeout is cleared on unmount', /clearTimeout\(end\)/.test(climb))
+  ok('Mountain: dead LABEL.blocked is gone', !/blocked:/.test(mtn))
+}
+
 if (bad) { console.error(`check-review-fixes: ${bad} failed`); process.exit(1) }
 console.log('check-review-fixes: ok')

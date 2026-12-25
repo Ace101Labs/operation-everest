@@ -72,7 +72,9 @@ export function OwnStage({ p, onPass, goStage, saveDraft }) {
   const [tab, setTab] = useState(0)
   const [res, setRes] = useState(null)
   const [passed, setPassed] = useState(null)
-  const cur = files || kit?.starter
+  const [running, setRunning] = useState(false)
+  // A save that lacks a file still opens: saved files sit over the starter files.
+  const cur = kit ? { ...kit.starter, ...(files || {}) } : files
 
   if (!ready) return (
     <div className="own">
@@ -94,12 +96,18 @@ export function OwnStage({ p, onPass, goStage, saveDraft }) {
   )
 
   const run = async () => {
-    const main = cur['server.js']
-    const others = Object.fromEntries(Object.entries(cur).filter(([k]) => k !== 'server.js'))
-    const r = await runCode(main, { files: others, requests: kit.requests, env: {} })
-    const items = [...structureChecks(cur, r.loaded), ...gradeResponses(kit.requests, r.responses)]
-    setRes({ ...r, items })
-    if (r.ok && items.every(x => x.ok)) setPassed(JSON.stringify({ files: cur }))
+    if (running) return
+    setRunning(true)
+    try {
+      const main = cur['server.js']
+      const others = Object.fromEntries(Object.entries(cur).filter(([k]) => k !== 'server.js'))
+      const r = await runCode(main, { files: others, requests: kit.requests, env: {} })
+      const items = [...structureChecks(cur, r.loaded), ...gradeResponses(kit.requests, r.responses)]
+      setRes({ ...r, items })
+      if (r.ok && items.every(x => x.ok)) setPassed(JSON.stringify({ files: cur }))
+    } catch (e) {
+      setRes({ out: [], error: 'The run stopped before it finished. Try again.', items: [], loaded: [] })
+    } finally { setRunning(false) }
   }
   const name = FILE_NAMES[tab]
   const keys = e => {
@@ -118,8 +126,8 @@ export function OwnStage({ p, onPass, goStage, saveDraft }) {
       <div className="readfile-tabs own-tabs" role="tablist" aria-label="Your project files">
         {FILE_NAMES.map((n, k) => <button key={n} role="tab" aria-selected={k === tab} tabIndex={k === tab ? 0 : -1} className={k === tab ? 'on' : ''} onClick={() => setTab(k)} onKeyDown={keys}>{n}</button>)}
       </div>
-      <Editor key={name} value={cur[name]} onChange={v => { setEdited(true); setFiles({ ...cur, [name]: v }) }} lang="js" rows={14} />
-      <div className="row"><button className="btn primary" onClick={run}>▶ Start the server and send test requests</button></div>
+      <Editor key={name} value={cur[name]} onChange={v => { setEdited(true); setPassed(null); setFiles({ ...cur, [name]: v }) }} lang="js" rows={14} />
+      <div className="row"><button className="btn primary" disabled={running} onClick={run}>▶ Start the server and send test requests</button></div>
       {res && <div className={`console ${res.error ? 'err' : ''}`}><small>Server log</small><pre>{res.out.join('\n') || ' '}{res.error ? `\n${res.error}` : ''}</pre></div>}
       {res && <Report items={res.items} />}
       {res && !res.items.every(x => x.ok) && <p className="note">{res.items.filter(x => x.ok).length} of {res.items.length} checks are green. Fix one red line at a time.</p>}
