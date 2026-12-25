@@ -10,7 +10,7 @@ const num = (v, lo, hi, dflt) => (Number.isFinite(+v) ? Math.min(hi, Math.max(lo
 // Keep only known pieces, with numbers inside sensible bounds.
 const clean = l => Object.fromEntries(PIECES.filter(id => l && typeof l[id] === 'object' && l[id])
   .map(id => [id, { x: num(l[id].x, -400, 400, 0), y: num(l[id].y, -760, 760, 0), s: num(l[id].s, 0.3, 3, 1) }]))
-// Anything beyond reading lives in a file that only some builds include.
+// Optional server hooks; the site works without them.
 const extra = () => import('../server/extra.js').catch(() => null)
 
 export default async function handler(req, res) {

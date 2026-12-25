@@ -50,16 +50,16 @@ export function Welcome({ setSetting }) {
         {step === 3 && <>
           <h2>Pick your climber</h2>
           <div className="pick-climber">{GEAR.avatar.filter(g => g.how === 'Included from the start').map(g => (
-            <button key={g.id} className={avatar === g.id ? 'on' : ''} onClick={() => setAvatar(g.id)} aria-label={g.name}>{g.id}</button>))}</div>
+            <button key={g.id} className={avatar === g.id ? 'on' : ''} onClick={() => setAvatar(g.id)} aria-label={g.name} aria-pressed={avatar === g.id}>{g.id}</button>))}</div>
           <p className="note">This is you on the mountain. Earn more climbers (a snow leopard, a yak, a yeti…) as you go.</p>
-          <input className="typed" value={name} onChange={e => setName(e.target.value)} maxLength={24} placeholder="Your name (optional)" />
+          <input className="typed" aria-label="Your name" value={name} onChange={e => setName(e.target.value)} maxLength={24} placeholder="Your name (optional)" />
           <button className="btn primary wide" onClick={() => setStep(4)}>Next</button>
         </>}
         {step === 4 && <>
           <h2>Which computer will you use for the builds?</h2>
           <p className="note">The bigger camp builds need a computer. Pick yours and the lessons show the steps for it. Don't pick your phone: the game detects it and adds phone tips. You can change this any time in Settings.</p>
           <div className="platforms">{PLATFORMS.map(pl => (
-            <button key={pl.id} className={`platform ${platform === pl.id ? 'on' : ''}`} onClick={() => setPlatform(pl.id)}>
+            <button key={pl.id} className={`platform ${platform === pl.id ? 'on' : ''}`} onClick={() => setPlatform(pl.id)} aria-pressed={platform === pl.id}>
               <span>{pl.icon}</span>{pl.label}</button>))}
           </div>
           <p className="note">No computer yet? Choose that option and play on your phone. You can pick a computer later. The practice terminal in this game is Linux, because most servers on the internet run Linux. The 💻 notes in lessons translate each step for your computer.</p>
@@ -68,7 +68,7 @@ export function Welcome({ setSetting }) {
         {step === 5 && <>
           <h2>How many hours a week can you play?</h2>
           <div className="hours-pick"><b>{hours}</b> hrs/week</div>
-          <input type="range" min="1" max="30" value={hours} onChange={e => setHours(+e.target.value)} />
+          <input type="range" aria-label="Hours per week" min="1" max="30" value={hours} onChange={e => setHours(+e.target.value)} />
           <p className="note">This sets the first estimate of how long it will take to reach the summit. After a few weeks the game uses your real pace instead.</p>
           <button className="btn primary wide" onClick={finish}>Start at Base Camp</button>
         </>}

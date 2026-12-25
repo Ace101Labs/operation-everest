@@ -49,7 +49,7 @@ const useUnit = () => {
   return k
 }
 
-// Optional extras, when the page was opened with any; without them this is just the landing.
+// Optional add-ons; without them this is just the landing.
 const KIT = { h: createElement, useState, useRef, PIECES, LAYOUT_KEY, clampS }
 const EXTRA = globalThis.__landing?.(KIT)
 
