@@ -106,6 +106,7 @@ const isBoss = s => s.type === 'boss'
   ok('86% of 25 XP pays 22', P.stagePoints(st, { passed: true, best: 0.86 }) === 22)
   ok('a stage not passed pays nothing, even with a score', P.stagePoints(st, { passed: false, best: 0.9 }) === 0)
   ok('no record pays nothing', P.stagePoints(st, undefined) === 0)
+  ok('a best score over 100% still pays only the full XP', P.stagePoints(st, { passed: true, best: 1.5 }) === 25)
   ok('grade is null before any quiz is passed', P.score(blank()).grade === null)
   const lesson = CAMPS.flatMap(c => c.stages || []).find(s => s.type === 'learn')
   const g = blank({ stages: { [lesson.id]: { best: 0.9, passed: true } } })
