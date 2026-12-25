@@ -142,10 +142,12 @@ export function Questions({ stage, questions: given, onFinish, challenge, onAnsw
   }
   const correct = q.kind === 'mc' ? pick === q.answer
     : q.accept.some(a => a.trim().toLowerCase() === typed.trim().toLowerCase().replace(/\s+/g, ' '))
+  // Once a death is on its way (the short delay before the wipeout), "See result" must not finish the stage with a score.
+  const dying = useRef(false)
   const fail = () => {
-    if (challenge === 'avalanche') { const c = cracks + 1; setCracks(c); if (c >= 3) setTimeout(() => setDead('avalanche'), 700) }
-    if (challenge === 'yeti') setNoise(n => { const v = n + 35; if (v >= 100) setTimeout(() => setDead('yeti'), 700); return Math.min(100, v) })
-    if (challenge === 'boss') { const r = ropes - 1; setRopes(r); setSay(pickOne(JEER, say)); setHitFx('hurt'); if (r <= 0) setTimeout(() => setDead('boss'), 1600) }
+    if (challenge === 'avalanche') { const c = cracks + 1; setCracks(c); if (c >= 3) { dying.current = true; setTimeout(() => setDead('avalanche'), 700) } }
+    if (challenge === 'yeti') setNoise(n => { const v = n + 35; if (v >= 100) { dying.current = true; setTimeout(() => setDead('yeti'), 700) } return Math.min(100, v) })
+    if (challenge === 'boss') { const r = ropes - 1; setRopes(r); setSay(pickOne(JEER, say)); setHitFx('hurt'); if (r <= 0) { dying.current = true; setTimeout(() => setDead('boss'), 1600) } }
   }
   const check = () => {
     setShown(true)
@@ -162,6 +164,7 @@ export function Questions({ stage, questions: given, onFinish, challenge, onAnsw
     return () => clearTimeout(t)
   }, [challenge, left, shown, dead])
   const next = () => {
+    if (dying.current) return
     if (i + 1 >= questions.length) { const score = right / questions.length; emit('quiz-done', { score, challenge, cracks, noise: maxNoise }); return onFinish(score) }
     setI(i + 1); setPick(null); setTyped(''); setShown(false); setLeft(fuse); setTimedOut(false); setHitFx('')
   }

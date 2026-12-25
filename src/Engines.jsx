@@ -148,7 +148,7 @@ export function WebEngine({ task, onPass }) {
     await new Promise(r => setTimeout(r, 100))
     const items = await runChecks(check, task.checks || [])
     setReport(items)
-    if (items.every(x => x.ok)) onPass?.(code)
+    if (items.length && items.every(x => x.ok)) onPass?.(code)
   }
   return <div className="code">
     <Prompt text={task.prompt} />
@@ -185,7 +185,7 @@ export function ReactEngine({ task, onPass }) {
     await new Promise(r => setTimeout(r, 200)) // let React draw
     const items = await runChecks(check, task.checks || [])
     setReport(items)
-    if (items.every(x => x.ok)) onPass?.(code)
+    if (items.length && items.every(x => x.ok)) onPass?.(code)
   }
   return <div className="code">
     <Prompt text={task.prompt} />

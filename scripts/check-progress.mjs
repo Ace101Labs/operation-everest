@@ -313,5 +313,26 @@ ok('alternative versions table is populated', Object.keys(ALTS).length > 0)
   ok('a 0-day streak is not a milestone, even on a day it would otherwise count', !P.milestoneDue(zero))
 }
 
+// 11. Review fixes 2026-12-25: a knock-back survives a failed retry and a sync merge; odd saves load.
+{
+  const T1 = '2026-12-01T10:00:00.000Z', T2 = '2026-12-02T10:00:00.000Z'
+  const stage = CAMPS.flatMap(c => c.stages || []).find(s => s.type === 'learn') || CAMPS.flatMap(c => c.stages || [])[0]
+  const otherDevice = blank({ stages: { [stage.id]: { best: 1, passed: true, at: T1 } } })
+  const knocked = blank({ settings: { passMark: 80 }, stages: { [stage.id]: { best: 1, passed: false, at: T1, knockedBack: T2 } } })
+  const local = P.applyResult(structuredClone(knocked), stage, 0.2, 5)
+  ok('a failed retry after a knock-back keeps knockedBack', local.stages[stage.id].knockedBack === T2)
+  ok('merge does not bring back the old pass', P.mergeProgress(otherDevice, local).stages[stage.id].passed === false)
+  ok('merge in the other order agrees', P.mergeProgress(local, otherDevice).stages[stage.id].passed === false)
+  const retryPass = P.applyResult(structuredClone(knocked), stage, 1, 5)
+  ok('a passing retry still passes', retryPass.stages[stage.id].passed === true)
+}
+for (const raw of ['{"stages":null}', '{"sessions":{}}', '{"settings":5}', '{"missed":[]}', '{"streak":3}', '[]', '"x"', '0', 'null']) {
+  globalThis.localStorage = { getItem: () => raw, setItem() {}, removeItem() {} }
+  let loaded = null
+  try { loaded = P.load(); loaded.sessions.push({}); loaded.stages['x'] = 1; Object.keys(loaded.settings); Object.keys(loaded.missed) } catch { loaded = null }
+  ok(`load() survives ${raw}`, loaded && typeof loaded.stages === 'object' && Array.isArray(loaded.sessions))
+}
+globalThis.localStorage = { getItem: k => (mem.has(k) ? mem.get(k) : null), setItem: (k, v) => mem.set(k, String(v)), removeItem: k => mem.delete(k) }
+
 if (bad) { console.error(`check-progress: ${bad} failed`); process.exit(1) }
 console.log('check-progress: ok')

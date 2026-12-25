@@ -232,8 +232,16 @@ export function grade(stage, r) {
 // 3. It never overwrites: if the file already exists it changes nothing and says so.
 const RISKY = /\brequire\s*\(|\bimport\b|\bfetch\s*\(|child_process|\beval\s*\(|\bFunction\s*\(|\bprocess\s*\.\s*(?!argv\b|exitCode\b)/
 export const bridgeSafe = (stage, code) => !!stage.file && !stage.files && !stage.api && !stage.requests && !RISKY.test(code || '')
+// The end marker must not be a line of the code, or the code would end early and the rest would run as commands.
+export function heredocTag(code) {
+  const lines = new Set(String(code).split('\n').map(l => l.replace(/\r$/, '')))
+  let tag = 'EVEREST', n = 0
+  while (lines.has(tag)) tag = `EVEREST_${++n}`
+  return tag
+}
 export function terminalCommand(file, code) {
+  const tag = heredocTag(code)
   const dir = `~/everest/${file.includes('/') ? file.slice(0, file.lastIndexOf('/')) : ''}`.replace(/\/$/, '')
   const name = file.split('/').pop()
-  return `mkdir -p ${dir} && cd ${dir} && if [ -e ${name} ]; then echo "${dir}/${name} already exists, so nothing was changed. Rename or delete it first."; else cat > ${name} <<'EVEREST'\n${code.replace(/\n+$/, '')}\nEVEREST\nnode ${name}; fi`
+  return `mkdir -p ${dir} && cd ${dir} && if [ -e ${name} ]; then echo "${dir}/${name} already exists, so nothing was changed. Rename or delete it first."; else cat > ${name} <<'${tag}'\n${code.replace(/\n+$/, '')}\n${tag}\nnode ${name}; fi`
 }

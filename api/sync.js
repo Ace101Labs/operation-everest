@@ -41,6 +41,7 @@ export default async function handler(req, res) {
       if (tooMany(req)) return res.status(429).json({ error: 'too many saves, try again later' })
       let body
       try { body = typeof req.body === 'string' ? JSON.parse(req.body) : req.body || {} } catch { return res.status(400).json({ error: 'bad json' }) }
+      if (!body || typeof body !== 'object') return res.status(400).json({ error: 'bad body' })
       const data = String(body.data || '')
       if (data.length > MAX || !DATA.test(data)) return res.status(400).json({ error: 'bad data' })
       const opts = { access: 'private', addRandomSuffix: false, allowOverwrite: true, contentType: 'text/plain' }

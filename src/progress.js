@@ -110,7 +110,12 @@ const fresh = () => ({
 // • Never overwrite a save we couldn't read: park it in a rescue slot first.
 // • Stage ids are permanent. If one is ever renamed, content/renames.js maps old -> new
 //   and the progress moves across here (scripts/check-content.mjs enforces this).
+const isObj = v => !!v && typeof v === 'object' && !Array.isArray(v)
 function migrate(saved) {
+  // A save with the wrong shape in a field (null, a list, a number) falls back to empty instead of crashing.
+  for (const k of ['stages', 'missed', 'mastered', 'journal', 'events', 'code', 'settings']) if (k in saved && !isObj(saved[k])) delete saved[k]
+  if ('sessions' in saved && !Array.isArray(saved.sessions)) delete saved.sessions
+  if ('streak' in saved && !isObj(saved.streak)) delete saved.streak
   for (const [from, to] of Object.entries(RENAMES)) {
     if (saved.stages?.[from] && !saved.stages[to]) saved.stages[to] = saved.stages[from]
     for (const q of Object.keys(saved.missed || {})) if (q.startsWith(from + '#')) saved.missed[to + q.slice(from.length)] ??= saved.missed[q]
@@ -118,10 +123,11 @@ function migrate(saved) {
   }
   return saved
 }
-function load() {
+export function load() {
   const raw = localStorage.getItem(KEY) ?? localStorage.getItem(OLD_KEY)
   try {
-    const saved = migrate(JSON.parse(raw) || {})
+    const parsed = JSON.parse(raw)
+    const saved = migrate(parsed && typeof parsed === 'object' && !Array.isArray(parsed) ? parsed : {})
     const settings = { ...DEFAULT_SETTINGS, ...saved.settings }
     if (settings.accent === '#E8642C') settings.accent = DEFAULT_SETTINGS.accent // old orange default → ice
     if (settings.platform === 'linux') settings.platform = 'ubuntu' // short-lived 'Linux (other)' choice
@@ -130,6 +136,27 @@ function load() {
     if (raw) try { localStorage.setItem(`everest.progress.rescue.${Date.now()}`, raw) } catch {}
     return fresh()
   }
+}
+
+// One finished stage attempt, written into a progress object (used by recordResult; exported for the checks).
+export function applyResult(s, stage, score, mins, code) {
+    const prev = s.stages[stage.id] || { best: 0, passed: false }
+    const passed = prev.passed || score >= s.settings.passMark / 100
+    // Keep the code you wrote for every passed build and drill: it becomes your Summit Pack.
+    if (typeof code === 'string' && code.trim() && score >= s.settings.passMark / 100) { s.code ??= {}; s.code[stage.id] = { code, lang: stage.lang || stage.engine || stage.type, at: new Date().toISOString() } }
+    s.events ??= {}
+    if (passed && !prev.passed && prev.best > 0) s.events['retry-pass'] = (s.events['retry-pass'] || 0) + 1
+    const hr = new Date().getHours()
+    if (passed && hr < 6) s.events.dawn = (s.events.dawn || 0) + 1
+    if (passed && hr >= 22) s.events.night = (s.events.night || 0) + 1
+    // A knock-back stamp stays on a failed retry, or a sync merge would bring the old pass back.
+    const next = { best: Math.max(prev.best, score), passed, at: new Date().toISOString(), ...(prev.knockedBack && !passed ? { knockedBack: prev.knockedBack } : {}) }
+    s.xp += stagePoints(stage, next) - stagePoints(stage, prev) // beating your best pays the difference
+    s.stages[stage.id] = next
+    const d = today()
+    s.sessions.push({ date: d, mins: mins || stage.mins || 5 })
+    s.sessions = s.sessions.slice(-400)
+    return s
 }
 
 export function useProgress() {
@@ -146,24 +173,7 @@ export function useProgress() {
 
   const update = useCallback(fn => setP(prev => fn(structuredClone(prev))), [])
 
-  const recordResult = useCallback((stage, score, mins, code) => update(s => {
-    const prev = s.stages[stage.id] || { best: 0, passed: false }
-    const passed = prev.passed || score >= s.settings.passMark / 100
-    // Keep the code you wrote for every passed build and drill: it becomes your Summit Pack.
-    if (typeof code === 'string' && code.trim() && score >= s.settings.passMark / 100) { s.code ??= {}; s.code[stage.id] = { code, lang: stage.lang || stage.engine || stage.type, at: new Date().toISOString() } }
-    s.events ??= {}
-    if (passed && !prev.passed && prev.best > 0) s.events['retry-pass'] = (s.events['retry-pass'] || 0) + 1
-    const hr = new Date().getHours()
-    if (passed && hr < 6) s.events.dawn = (s.events.dawn || 0) + 1
-    if (passed && hr >= 22) s.events.night = (s.events.night || 0) + 1
-    const next = { best: Math.max(prev.best, score), passed, at: new Date().toISOString() }
-    s.xp += stagePoints(stage, next) - stagePoints(stage, prev) // beating your best pays the difference
-    s.stages[stage.id] = next
-    const d = today()
-    s.sessions.push({ date: d, mins: mins || stage.mins || 5 })
-    s.sessions = s.sessions.slice(-400)
-    return s
-  }), [update])
+  const recordResult = useCallback((stage, score, mins, code) => update(s => applyResult(s, stage, score, mins, code)), [update])
 
   // Spaced repetition. Wrong anywhere -> back tomorrow. Right in a review -> next box
   // (1, 3, then 7 days); clear box 2 and it's mastered.
