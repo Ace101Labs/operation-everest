@@ -5,6 +5,7 @@ import { transform } from 'sucrase'
 import { Md } from './md.jsx'
 import { runCode, grade } from './runner.js'
 import { emit } from './events.js'
+import { gradeSql } from './sqlGrade.js'
 import RUNTIME from './generated/react-runtime.js?raw'
 
 // ---------- shared editor ----------
@@ -200,54 +201,68 @@ export function ReactEngine({ task, onPass }) {
 }
 
 // ---------- sql ----------
-let sqlPromise = null
-const loadSql = () => (sqlPromise ??= Promise.all([import('sql.js'), import('sql.js/dist/sql-wasm.wasm?url')])
-  .then(([m, w]) => (m.default || m)({ locateFile: () => w.default })))
+const newSqlWorker = name => new Worker(new URL('./sqlWorker.js', import.meta.url), { type: 'module', name })
 
 export function SqlEngine({ task, onPass }) {
   const [code, setCode] = useState(task.starter || 'SELECT * FROM ')
   const [res, setRes] = useState(null)
   const [report, setReport] = useState(null)
   const [tables, setTables] = useState(null)
-  useEffect(() => { loadSql().then(SQL => {
-    const db = new SQL.Database(); db.run(task.setup || '')
-    const names = db.exec("SELECT name FROM sqlite_master WHERE type='table'")[0]?.values.map(v => v[0]) || []
-    setTables(names.map(n => ({ n, cols: db.exec(`PRAGMA table_info(${n})`)[0]?.values.map(v => v[1]) || [] }))); db.close()
-  }) }, [])
+  // The table list comes from its own short-lived worker, so a failed engine load never reaches the page (sql.js leaves that rejection unhandled).
+  useEffect(() => {
+    const w = newSqlWorker('')
+    const t = setTimeout(() => w.terminate(), 20000)
+    w.onmessage = ev => { if (ev.data?.ready) return; if (ev.data?.tables) setTables(ev.data.tables); clearTimeout(t); w.terminate() }
+    w.onerror = ev => { ev.preventDefault?.(); clearTimeout(t); w.terminate() }
+    w.postMessage({ setup: task.setup || '', tables: true })
+    return () => { clearTimeout(t); w.terminate() }
+  }, [])
+  const worker = useRef(null)
+  const loadFails = useRef(0)
+  const [running, setRunning] = useState(false)
+  useEffect(() => () => { worker.current?.terminate(); worker.current = null }, [])
+  // The worker loads the engine first (20 s limit); the 4 s query limit starts only once it says ready.
+  // A worker that overruns is terminated and replaced next run.
+  const runInWorker = msg => new Promise((resolve, reject) => {
+    // After a failed or hung load the new worker is named with the retry count; the worker uses it to bust the wasm URL.
+    const w = worker.current ??= newSqlWorker(loadFails.current ? String(loadFails.current) : '')
+    let t
+    // After a run ends the worker may still raise late errors (a failed wasm load aborts twice); swallow them instead of reaching the page.
+    const end = () => { clearTimeout(t); w.onmessage = null; w.onerror = ev => ev.preventDefault?.() }
+    const drop = () => { w.terminate(); if (worker.current === w) worker.current = null }
+    const fail = text => { if (!w.ready) loadFails.current++; end(); drop(); reject(new Error(text)) }
+    const LOAD_MSG = 'The SQL engine could not load. Check your connection and try again.'
+    const send = () => {
+      clearTimeout(t)
+      t = setTimeout(() => fail('Your query ran for too long and was stopped. Check for a loop that never ends (a RECURSIVE query needs a stopping point).'), 4000)
+      w.postMessage(msg)
+    }
+    w.onmessage = ev => {
+      if (ev.data?.ready) { w.ready = true; send(); return }
+      if (ev.data?.error && !w.ready) { fail(LOAD_MSG); return }
+      end(); resolve(ev.data)
+    }
+    w.onerror = ev => { ev.preventDefault?.(); fail(w.ready ? (ev.message || 'The SQL engine stopped unexpectedly.') : LOAD_MSG) }
+    if (w.ready) send()
+    else t = setTimeout(() => fail('The SQL engine took too long to load. Check your connection and try again.'), 20000)
+  })
   const run = async () => {
-    const SQL = await loadSql()
-    const db = new SQL.Database()
+    if (running) return
+    setRunning(true)
     try {
-      db.run(task.setup || '')
-      // Run statement by statement so a SELECT that matches no rows still counts as a result
-      // (db.exec skips empty results, which made "no rows" impossible to grade).
-      const sets = []
-      for (const stmt of db.iterateStatements(code)) {
-        const columns = stmt.getColumnNames(), values = []
-        while (stmt.step()) values.push(stmt.get())
-        if (columns.length) sets.push({ columns, values })
-      }
-      const items = []
-      if (task.expectRows) {
-        const last = sets[sets.length - 1]
-        const ok = !!last && JSON.stringify(last.values) === JSON.stringify(task.expectRows)
-        items.push({ label: 'Your result has the right rows, in the right order', ok, detail: last ? `${last.values.length} row(s)` : 'no SELECT result' })
-      }
-      for (const c of task.checks || []) {
-        let got
-        try { got = db.exec(c.query)[0]?.values ?? [] } catch (e) { got = e.message }
-        items.push({ label: c.label || `\`${c.query}\``, ok: JSON.stringify(got) === JSON.stringify(c.equals), detail: typeof got === 'string' ? got : JSON.stringify(got) })
-      }
-      setRes({ sets }); setReport(items)
+      const r = await runInWorker({ setup: task.setup || '', code, checks: (task.checks || []).map(c => ({ query: c.query })) })
+      if (r.error) throw new Error(r.error)
+      const items = gradeSql(task, r.sets, r.gots)
+      setRes({ sets: r.sets }); setReport(items)
       if (items.length && items.every(x => x.ok)) onPass?.(code)
     } catch (e) { setRes({ error: e.message }); setReport(null) }
-    finally { db.close() }
+    finally { setRunning(false) }
   }
   return <div className="code">
     <Prompt text={task.prompt} />
     {tables && <div className="schema"><small>🗄️ Tables</small>{tables.map(t => <div key={t.n}><b>{t.n}</b> ({t.cols.join(', ')})</div>)}</div>}
     <Editor value={code} onChange={setCode} lang="sql" rows={6} />
-    <div className="row"><button className="btn primary" onClick={run}>▶ Run and check</button></div>
+    <div className="row"><button className="btn primary" disabled={running} onClick={run}>▶ Run and check</button></div>
     <Hints hints={task.hints} />
     {res?.error && <div className="console err"><pre>Error: {res.error}</pre></div>}
     {res?.sets?.map((s, i) => (

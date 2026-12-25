@@ -60,5 +60,32 @@ const ok = (name, yes) => { if (!yes) { bad++; console.error('✗ ' + name) } }
   ok('Mountain: dead LABEL.blocked is gone', !/blocked:/.test(mtn))
 }
 
+// SQL load failure (source-level): plain message, reset, no uncaught errors, retry cache-bust
+{
+  const eng = readFileSync(new URL('../src/Engines.jsx', import.meta.url), 'utf8')
+  const wk = readFileSync(new URL('../src/sqlWorker.js', import.meta.url), 'utf8')
+  ok('sql: an error before ready becomes the plain load message', /ev\.data\?\.error && !w\.ready\) \{ fail\(LOAD_MSG\)/.test(eng) && /could not load\. Check your connection/.test(eng))
+  ok('sql: a load-time page error also shows the plain message', /fail\(w\.ready \? \(ev\.message/.test(eng))
+  ok('sql: worker resets sqlPromise on init failure', /sqlPromise = null; throw err/.test(wk))
+  ok('sql: worker catches unhandled rejections and posts the error once', /onunhandledrejection = e => e\.preventDefault\(\)/.test(wk) && /if \(failed\) return/.test(wk))
+  ok('sql: worker keeps its own uncaught errors (wasm abort) off the page', /addEventListener\('error', e => \{ e\.preventDefault\(\)/.test(wk))
+  ok('sql: page swallows late worker errors after a run ends', /w\.onerror = ev => ev\.preventDefault\?\.\(\) \}/.test(eng))
+  ok('sql: sql.js never runs on the page (table list comes from a worker)', !/import\('sql\.js'\)/.test(eng) && /tables: true/.test(eng) && /if \(e\.data\.tables\)/.test(wk))
+  ok('sql: retry after a failed load busts the wasm URL, first load unchanged', /self\.name \?/.test(wk) && /loadFails\.current\+\+/.test(eng) && /newSqlWorker\(loadFails\.current \? String/.test(eng))
+  ok('sql: 4 s query limit and 20 s load limit kept', /4000\)/.test(eng) && /20000\)/.test(eng))
+}
+
+// SQL grading helper (the query itself runs in a worker; grading stays pure)
+{
+  const { gradeSql } = await import('../src/sqlGrade.js')
+  const task = { expectRows: [[1], [2]], checks: [{ query: 'q1', equals: [[3]] }, { label: 'Named', query: 'q2', equals: [] }] }
+  const items = gradeSql(task, [{ columns: ['a'], values: [[1], [2]] }], [[[3]], 'no such table'])
+  ok('sql: right rows pass', items[0].ok && items[0].detail === '2 row(s)' && items[0].label.startsWith('Your result'))
+  ok('sql: check equals passes', items[1].ok && items[1].label === '`q1`' && items[1].detail === '[[3]]')
+  ok('sql: a check error is shown and fails', !items[2].ok && items[2].label === 'Named' && items[2].detail === 'no such table')
+  const none = gradeSql({ expectRows: [[1]] }, [], [])
+  ok('sql: no SELECT result fails', !none[0].ok && none[0].detail === 'no SELECT result')
+}
+
 if (bad) { console.error(`check-review-fixes: ${bad} failed`); process.exit(1) }
 console.log('check-review-fixes: ok')
